@@ -8,6 +8,7 @@ Supports Springer, BASE, and any other API with minimal setup.
 
 import json
 import os
+import re
 import requests
 from typing import List, Dict, Optional
 
@@ -148,36 +149,78 @@ def create_example_configs():
     print(f"\nTo use: Copy the config to {CUSTOM_API_CONFIG} or create individual files.")
 
 
+def _path_parts(path: str) -> List[str]:
+    """Split "a.b[0].c" / "a[*].b" into ["a", "b", "0", "c"] / ["a", "*", "b"]."""
+    return [p for p in re.split(r"\.|\[|\]", path) if p]
+
+
+def extract_value(data, path: str):
+    """
+    Extract a value from nested JSON, keeping its type (list, dict, str...).
+
+    Supports "a.b", "a.0" / "a[0]" (list index) and "a[*].b" (every item).
+    Returns None when the path does not resolve.
+    """
+    if not path or data is None:
+        return None
+
+    def walk(current, parts):
+        for i, part in enumerate(parts):
+            if current is None:
+                return None
+            if part == "*":
+                if not isinstance(current, list):
+                    return None
+                values = [walk(item, parts[i + 1:]) for item in current]
+                return [v for v in values if v is not None]
+            if isinstance(current, dict):
+                current = current.get(part)
+            elif isinstance(current, list) and part.isdigit():
+                idx = int(part)
+                current = current[idx] if idx < len(current) else None
+            else:
+                return None
+        return current
+
+    return walk(data, _path_parts(path))
+
+
 def extract_field(data: Dict, path: str) -> Optional[str]:
     """
     Extract field from nested dictionary using simple path notation.
 
     Args:
         data: Dictionary to extract from
-        path: Field path (e.g., "title" or "metadata.title")
+        path: Field path (e.g., "title", "metadata.title", "url[0].value")
 
     Returns:
-        Extracted value or None
+        Extracted value as a string, or None
     """
-    if not path or not data:
+    value = extract_value(data, path)
+    if value is None:
         return None
+    if isinstance(value, list):
+        return "; ".join(str(v) for v in value if v is not None)
+    return str(value)
 
-    parts = path.split('.')
-    current = data
 
-    for part in parts:
-        if isinstance(current, dict):
-            current = current.get(part)
-        elif isinstance(current, list) and part.isdigit():
-            idx = int(part)
-            current = current[idx] if 0 <= idx < len(current) else None
-        else:
-            return None
-
-        if current is None:
-            return None
-
-    return str(current) if current is not None else None
+def _authors_list(value) -> List[str]:
+    """Normalise an author field (list, list of dicts or string) to list[str]."""
+    if value is None:
+        return []
+    if isinstance(value, list):
+        names = []
+        for item in value:
+            if isinstance(item, dict):
+                item = next((v for v in item.values() if isinstance(v, str) and v.strip()), "")
+            if item is not None and str(item).strip():
+                names.append(str(item).strip())
+        return names
+    text = str(value).strip()
+    if not text:
+        return []
+    # Several authors in one string are usually separated by ";"
+    return [a.strip() for a in text.split(";") if a.strip()]
 
 
 def call_custom_api(api_name: str, query: str, limit: int = 10) -> List[Dict]:
@@ -236,14 +279,7 @@ def call_custom_api(api_name: str, query: str, limit: int = 10) -> List[Dict]:
 
         # Extract results array
         response_path = config.get('response_path', 'results')
-        results_raw = extract_field(data, response_path)
-
-        if not isinstance(results_raw, list):
-            # Try to get it as a list
-            if response_path in data:
-                results_raw = data[response_path]
-            else:
-                results_raw = data
+        results_raw = extract_value(data, response_path)
 
         if not isinstance(results_raw, list):
             print(f"Error: Could not find results array in response from '{api_name}'.")
@@ -254,25 +290,20 @@ def call_custom_api(api_name: str, query: str, limit: int = 10) -> List[Dict]:
         standardized_results = []
 
         for item in results_raw:
+            def field(name):
+                return extract_field(item, field_mapping.get(name, name)) or ''
+
             article = {
-                'title': extract_field(item, field_mapping.get('title', 'title')),
-                'authors': extract_field(item, field_mapping.get('authors', 'authors')),
-                'abstract': extract_field(item, field_mapping.get('abstract', 'abstract')),
-                'doi': extract_field(item, field_mapping.get('doi', 'doi')),
-                'year': extract_field(item, field_mapping.get('year', 'year')),
-                'journal': extract_field(item, field_mapping.get('journal', 'journal')),
-                'url': extract_field(item, field_mapping.get('url', 'url')),
+                'title': field('title'),
+                'authors': _authors_list(extract_value(item, field_mapping.get('authors', 'authors'))),
+                'abstract': field('abstract'),
+                'doi': field('doi'),
+                # Keep just the year from dates such as "2020-02-01"
+                'year': (re.search(r"\d{4}", field('year')) or [''])[0],
+                'journal': field('journal'),
+                'url': field('url'),
                 'source': config.get('name', api_name)
             }
-
-            # Handle authors (might be array or string)
-            if isinstance(article['authors'], str):
-                # Already a string, good
-                pass
-            elif isinstance(article['authors'], list):
-                article['authors'] = ', '.join(str(a) for a in article['authors'] if a)
-            else:
-                article['authors'] = None
 
             standardized_results.append(article)
 
