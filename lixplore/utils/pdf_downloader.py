@@ -18,6 +18,9 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 
+# Identify honestly rather than pretending to be a browser
+USER_AGENT = "lixplore (+https://github.com/pryndor/Lixplore_cli)"
+
 # PDF download directory
 PDF_DIR = os.path.expanduser("~/Lixplore_PDFs")
 
@@ -128,9 +131,7 @@ def download_pdf_from_url(url: str, output_path: str, timeout: int = 30) -> bool
         True if successful, False otherwise
     """
     try:
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36'
-        }
+        headers = {'User-Agent': USER_AGENT}
         response = requests.get(url, headers=headers, timeout=timeout, stream=True)
         response.raise_for_status()
 
@@ -156,6 +157,70 @@ def download_pdf_from_url(url: str, output_path: str, timeout: int = 30) -> bool
         return False
 
 
+def get_pmcid(article: Dict, lookup: bool = True) -> Optional[str]:
+    """
+    Find an article's PubMed Central ID ("PMC123"), or None.
+
+    Looks at a 'pmcid'/'pmc' field and the URL (Europe PMC links carry it).
+    With lookup=True, converts a PubMed ID through NCBI's ID converter.
+    """
+    for value in (article.get('pmcid'), article.get('pmc'), article.get('url')):
+        match = re.search(r'PMC(\d+)', str(value or ''), re.IGNORECASE)
+        if match:
+            return f"PMC{match.group(1)}"
+
+    if not lookup:
+        return None
+    match = re.search(r'pubmed\.ncbi\.nlm\.nih\.gov/(\d+)', str(article.get('url') or ''))
+    if not match:
+        return None
+    try:
+        response = requests.get(
+            "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/",
+            params={"ids": match.group(1), "format": "json", "tool": "lixplore"},
+            headers={'User-Agent': USER_AGENT}, timeout=10)
+        if response.status_code == 200:
+            for record in response.json().get("records", []):
+                if record.get("pmcid"):
+                    return record["pmcid"]
+    except (requests.RequestException, ValueError):
+        pass
+    return None
+
+
+PMC_OPEN_DATA = "https://pmc-oa-opendata.s3.amazonaws.com"
+
+
+def pmc_open_data_pdf_url(pmcid: str) -> Optional[str]:
+    """
+    PDF URL of a PMC open-access article in NCBI's AWS open-data bucket.
+
+    NCBI's and Europe PMC's websites answer scripts with bot challenges
+    instead of the PDF; this bucket is NCBI's sanctioned route for programs.
+    Returns None for articles outside the open-access subset or without a PDF.
+    """
+    try:
+        # Keys are versioned (PMC123.1/, PMC123.2/); take the latest version
+        listing = requests.get(PMC_OPEN_DATA, params={
+            "list-type": "2", "prefix": f"{pmcid}.", "delimiter": "/"}, timeout=10)
+        if listing.status_code != 200:
+            return None
+        versions = re.findall(rf"<Prefix>({re.escape(pmcid)}\.(\d+))/</Prefix>", listing.text)
+        if not versions:
+            return None
+        key = max(versions, key=lambda v: int(v[1]))[0]
+
+        meta = requests.get(f"{PMC_OPEN_DATA}/metadata/{key}.json", timeout=10)
+        if meta.status_code != 200:
+            return None
+        pdf = meta.json().get("pdf_url") or ""
+        # "s3://pmc-oa-opendata/PMC123.1/PMC123.1.pdf?md5=..." -> https URL
+        match = re.match(r"s3://pmc-oa-opendata/([^?]+)", pdf)
+        return f"{PMC_OPEN_DATA}/{match.group(1)}" if match else None
+    except (requests.RequestException, ValueError):
+        return None
+
+
 def try_pmc_download(article: Dict, output_dir: str) -> Optional[str]:
     """
     Try downloading from PubMed Central (open access).
@@ -167,27 +232,16 @@ def try_pmc_download(article: Dict, output_dir: str) -> Optional[str]:
     Returns:
         Downloaded file path or None
     """
-    # Check if article has PMC ID
-    pmc_id = None
-
-    # Try to find PMC ID in URL
-    url = article.get('url', '')
-    if 'pmc' in url.lower():
-        match = re.search(r'PMC(\d+)', url, re.IGNORECASE)
-        if match:
-            pmc_id = match.group(1)
-
-    if not pmc_id:
+    pmcid = get_pmcid(article)
+    if not pmcid:
         return None
 
-    # Try PMC OA service
-    pdf_url = f"https://www.ncbi.nlm.nih.gov/pmc/articles/PMC{pmc_id}/pdf/"
-
-    title = article.get('title', 'article')
+    title = article.get('title') or 'article'
     filename = sanitize_filename(f"{title[:100]}.pdf")
     output_path = os.path.join(output_dir, filename)
 
-    if download_pdf_from_url(pdf_url, output_path):
+    pdf_url = pmc_open_data_pdf_url(pmcid)
+    if pdf_url and download_pdf_from_url(pdf_url, output_path):
         return output_path
 
     return None
@@ -339,11 +393,10 @@ def download_article_pdf(article: Dict, use_scihub: bool = False) -> Tuple[bool,
     source_dir = os.path.join(PDF_DIR, sanitize_filename(source))
     os.makedirs(source_dir, exist_ok=True)
 
-    # Try PMC first (for PubMed articles)
-    if source.lower() == 'pubmed':
-        result = try_pmc_download(article, source_dir)
-        if result:
-            return True, f"Downloaded from PMC: {result}"
+    # Try PMC first (PubMed and Europe PMC articles, or any with a PMC ID)
+    result = try_pmc_download(article, source_dir)
+    if result:
+        return True, f"Downloaded from PMC: {result}"
 
     # Try arXiv
     result = try_arxiv_download(article, source_dir)
@@ -441,11 +494,11 @@ def get_pdf_link(article: Dict) -> Optional[str]:
         PDF URL if available, None otherwise
     """
     # Try PMC first
-    pmcid = article.get('pmcid') or article.get('pmc')
+    pmcid = get_pmcid(article)
     if pmcid:
-        pmcid = pmcid.replace('PMC', '')
-        pmc_url = f"https://www.ncbi.nlm.nih.gov/pmc/articles/PMC{pmcid}/pdf/"
-        return pmc_url
+        pdf_url = pmc_open_data_pdf_url(pmcid)
+        if pdf_url:
+            return pdf_url
 
     # Try arXiv
     arxiv_id = article.get('arxiv_id')
