@@ -12,7 +12,15 @@ from datetime import date
 # Total matches the API reported for the last date-bounded search (alerts use
 # it to say how many papers were published, beyond the ones fetched)
 last_total: Optional[int] = None
+import html
+import re
 import requests
+
+
+def _strip_tags(text: str) -> str:
+    """Turn a JATS/HTML abstract into plain text."""
+    text = re.sub(r"<[^>]+>", " ", text)
+    return " ".join(html.unescape(text).split())
 
 
 class CrossrefSource:
@@ -77,7 +85,8 @@ class CrossrefSource:
                     authors_list.append(" ".join(name_parts))
 
         # Abstract
-        abstract = item.get("abstract", "")
+        # Crossref abstracts are JATS XML (<jats:p>...); keep the text only
+        abstract = _strip_tags(item.get("abstract") or "")
 
         # Journal
         journal = ""

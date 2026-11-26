@@ -12,7 +12,15 @@ from datetime import date
 # Total matches the API reported for the last date-bounded search (alerts use
 # it to say how many papers were published, beyond the ones fetched)
 last_total: Optional[int] = None
+import html
+import re
 import requests
+
+
+def _strip_tags(text: str) -> str:
+    """Turn Europe PMC's HTML abstract into plain text."""
+    text = re.sub(r"<[^>]+>", " ", text)
+    return " ".join(html.unescape(text).split())
 
 
 class EuropePMCSource:
@@ -31,7 +39,9 @@ class EuropePMCSource:
             params = {
                 "query": query,
                 "pageSize": max_results,
-                "format": "json"
+                "format": "json",
+                # The default "lite" result type has no abstracts
+                "resultType": "core",
             }
             if since:
                 # First index date = when Europe PMC first saw the record
@@ -69,10 +79,12 @@ class EuropePMCSource:
             authors_list = [a.strip() for a in author_string.split(",")]
 
         # Abstract
-        abstract = item.get("abstract", "")
+        abstract = _strip_tags(item.get("abstractText") or item.get("abstract") or "")
 
-        # Journal
-        journal = item.get("journalTitle", "")
+        # Journal ("core" results nest it under journalInfo)
+        journal = (item.get("journalTitle")
+                   or ((item.get("journalInfo") or {}).get("journal") or {}).get("title")
+                   or "")
 
         # Year
         year = str(item.get("pubYear", ""))
