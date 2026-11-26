@@ -69,7 +69,7 @@ EXPORT LOCATIONS:
     exports/endnote_xml/      - EndNote XML files
     exports/xml/              - Generic XML files
 
-For more information, visit: https://github.com/yourusername/lixplore
+For more information, visit: https://github.com/pryndor/Lixplore_cli
 """
 
     # ===== SOURCE SELECTION =====
@@ -299,7 +299,7 @@ For more information, visit: https://github.com/yourusername/lixplore
     )
     utility_group.add_argument(
         "--refresh", action="store_true",
-        help="Bypass cache and fetch fresh results (ignore cached data)"
+        help="No effect: searches always query the sources. Kept for compatibility"
     )
     utility_group.add_argument(
         "--examples", action="store_true",
@@ -371,6 +371,14 @@ For more information, visit: https://github.com/yourusername/lixplore
              "or a .env file. MODE: init (create .env), check, test, dry-run, run (default), "
              "schedule (print cron/Task Scheduler line). Same as the 'lixplore-alerts' command. "
              "Example: lixplore --alerts init"
+    )
+    mode_group.add_argument(
+        "--update", nargs="?", const="install", metavar="MODE",
+        choices=["install", "check", "yes"],
+        help="Check PyPI for a new Lixplore release and upgrade with the tool you installed it "
+             "with (pip, pipx, Homebrew, AUR or .deb). MODE: install (default, asks first), "
+             "check (only report; exit status 2 if an update is available), yes (upgrade "
+             "without asking). Example: lixplore --update check"
     )
     mode_group.add_argument(
         "--install-man", action="store_true",
@@ -989,6 +997,11 @@ def run_main(args):
     if getattr(args, 'install_man', False):
         _install_man_page()
         return
+
+    if getattr(args, 'update', None):
+        import sys
+        from lixplore.utils.updater import run_update
+        sys.exit(run_update(args.update))
 
     if getattr(args, 'alerts', None):
         import sys
