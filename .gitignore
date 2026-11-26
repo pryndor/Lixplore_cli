@@ -102,3 +102,23 @@ exports/*
 .env
 reports/
 .lixplore-state/
+
+# Stray screenshots: ImageMagick's `import` command writes a PostScript file
+# when "import json" etc. is typed into a shell instead of Python
+/json
+/subprocess
+*.ps
+
+# Local helper scripts (docs are built and deployed by GitHub Actions)
+scripts/
+
+# Local tool state
+.claude/
+.ruff_cache/
+.mypy_cache/
+
+# Files Lixplore writes when run from the repo
+.lixplore_history.json
+*.corrupt-*
+Lixplore_PDFs/
+lixplore_citations_*.*

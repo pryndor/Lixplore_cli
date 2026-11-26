@@ -78,26 +78,6 @@ mkdocs build
 mkdocs gh-deploy
 ```
 
-## Quick Scripts
-
-We provide convenience scripts:
-
-### Quick Setup and Preview
-
-```bash
-./quick_docs_setup.sh
-```
-
-### Full Deployment
-
-```bash
-# Test locally first
-./deploy_docs.sh
-
-# Deploy to GitHub Pages
-./deploy_docs.sh --deploy
-```
-
 ## Documentation Features
 
 - **Search**: Full-text search across all documentation
