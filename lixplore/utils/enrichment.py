@@ -4,9 +4,29 @@
 Metadata enrichment utilities for Lixplore - enrich articles using external APIs
 """
 
+import html
+import re
 import time
 import requests
 from typing import Dict, List
+
+
+def _text(value) -> str:
+    """CSL fields may be a string or a list of strings; return plain text."""
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    value = re.sub(r"<[^>]+>", " ", str(value or ""))  # drop JATS/HTML tags
+    return " ".join(html.unescape(value).split())
+
+
+def _doi(article: Dict) -> str:
+    return str(article.get('doi') or '').strip()
+
+
+def _same_title(a: str, b: str) -> bool:
+    """Title search returns the closest hit, not necessarily the same paper."""
+    from lixplore.dispatcher import title_similarity
+    return title_similarity(_text(a), _text(b), threshold=0.9)
 
 
 # Rate limiting settings
@@ -64,16 +84,27 @@ def resolve_doi(doi: str) -> Dict:
 
         if response.status_code == 200:
             data = response.json()
+
+            def year_of(key):
+                parts = (data.get(key) or {}).get('date-parts') or [[None]]
+                return parts[0][0] if parts and parts[0] else None
+
+            authors = []
+            for a in data.get('author', []):
+                name = (f"{a.get('given', '')} {a.get('family', '')}".strip()
+                        or a.get('literal', '').strip())
+                if name:
+                    authors.append(name)
+            year = (year_of('published-print') or year_of('published-online')
+                    or year_of('issued'))
             # Extract relevant fields
             return {
-                'title': data.get('title', ''),
-                'authors': [f"{a.get('given', '')} {a.get('family', '')}".strip()
-                           for a in data.get('author', [])],
-                'journal': data.get('container-title', ''),
-                'year': str(data.get('published-print', {}).get('date-parts', [['']])[0][0] or
-                          data.get('published-online', {}).get('date-parts', [['']])[0][0] or ''),
+                'title': _text(data.get('title')),
+                'authors': authors,
+                'journal': _text(data.get('container-title')),
+                'year': str(year) if year else '',
                 'doi': doi,
-                'abstract': data.get('abstract', '')
+                'abstract': _text(data.get('abstract'))
             }
     except:
         pass
@@ -110,7 +141,7 @@ def find_missing_doi(article: Dict) -> str:
             if items:
                 # Check if title matches closely
                 found_title = ' '.join(items[0].get('title', []))
-                if found_title.lower().strip() == title.lower().strip():
+                if _text(found_title).lower() == _text(title).lower():
                     return items[0].get('DOI', '')
     except:
         pass
@@ -132,7 +163,7 @@ def enrich_from_crossref(article: Dict) -> Dict:
     enriched = article.copy()
 
     # Try DOI lookup first
-    doi = article.get('doi', '').strip()
+    doi = _doi(article)
     if doi:
         metadata = resolve_doi(doi)
         if metadata:
@@ -181,6 +212,8 @@ def enrich_from_pubmed(article: Dict) -> Dict:
             results = pubmed.search(title, max_results=1)
             if results and len(results) > 0:
                 match = results[0]
+                if not _same_title(title, match.get('title', '')):
+                    return enriched
                 # Fill missing fields
                 for key in ['authors', 'abstract', 'journal', 'year', 'doi']:
                     if match.get(key) and not enriched.get(key):
@@ -214,6 +247,8 @@ def enrich_from_arxiv(article: Dict) -> Dict:
             results = arxiv.search(title, max_results=1)
             if results and len(results) > 0:
                 match = results[0]
+                if not _same_title(title, match.get('title', '')):
+                    return enriched
                 # Fill missing fields
                 for key in ['authors', 'abstract', 'journal', 'year']:
                     if match.get(key) and not enriched.get(key):
@@ -308,7 +343,7 @@ def resolve_all_dois(results: List[Dict]) -> List[Dict]:
 
     for i, article in enumerate(results, 1):
         result = article.copy()
-        doi = article.get('doi', '').strip()
+        doi = _doi(article)
 
         if doi:
             # Validate existing DOI

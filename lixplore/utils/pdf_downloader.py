@@ -25,6 +25,40 @@ PDF_DIR = os.path.expanduser("~/Lixplore_PDFs")
 SCIHUB_CONFIG = os.path.expanduser("~/.lixplore/scihub_mirror.txt")
 
 
+def _unpaywall_email() -> Optional[str]:
+    """Contact email for Unpaywall, which rejects placeholder addresses (HTTP 422).
+
+    Uses UNPAYWALL_EMAIL, else the PubMed email from config.json /
+    PUBMED_EMAIL. Returns None when no real address is configured.
+    """
+    email = os.environ.get("UNPAYWALL_EMAIL", "").strip()
+    if not email:
+        try:
+            from lixplore.sources import pubmed
+            email = pubmed._email or ""
+        except Exception:
+            email = ""
+    if not email or email.endswith("@example.com") or email.endswith("@example.org"):
+        return None
+    return email
+
+
+def _unpaywall_pdf_url(doi: str, timeout: int) -> Optional[str]:
+    """Ask Unpaywall for an open-access PDF URL for a DOI."""
+    email = _unpaywall_email()
+    if not doi or not email:
+        return None
+    url = f"https://api.unpaywall.org/v2/{quote(str(doi).strip(), safe='/')}"
+    response = requests.get(url, params={"email": email}, timeout=timeout)
+    if response.status_code != 200:
+        return None
+    data = response.json()
+    if data.get('is_oa'):
+        best_oa_location = data.get('best_oa_location') or {}
+        return best_oa_location.get('url_for_pdf')
+    return None
+
+
 def ensure_pdf_directory():
     """Create PDF download directory if it doesn't exist."""
     if not os.path.exists(PDF_DIR):
@@ -214,26 +248,15 @@ def try_doi_resolution(article: Dict, output_dir: str) -> Optional[str]:
     # Try common open-access patterns
     # Unpaywall API (open access)
     try:
-        email = "lixplore@example.com"  # Replace with actual email for API
-        unpaywall_url = f"https://api.unpaywall.org/v2/{doi}?email={email}"
+        pdf_url = _unpaywall_pdf_url(doi, timeout=10)
+        if pdf_url:
+            title = article.get('title', 'article')
+            filename = sanitize_filename(f"{title[:100]}.pdf")
+            output_path = os.path.join(output_dir, filename)
 
-        response = requests.get(unpaywall_url, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-
-            # Check for open access PDF
-            if data.get('is_oa'):
-                best_oa_location = data.get('best_oa_location')
-                if best_oa_location:
-                    pdf_url = best_oa_location.get('url_for_pdf')
-                    if pdf_url:
-                        title = article.get('title', 'article')
-                        filename = sanitize_filename(f"{title[:100]}.pdf")
-                        output_path = os.path.join(output_dir, filename)
-
-                        if download_pdf_from_url(pdf_url, output_path):
-                            return output_path
-    except:
+            if download_pdf_from_url(pdf_url, output_path):
+                return output_path
+    except Exception:
         pass
 
     return None
@@ -443,21 +466,10 @@ def get_pdf_link(article: Dict) -> Optional[str]:
     doi = article.get('doi')
     if doi:
         try:
-            email = "lixplore@example.com"
-            unpaywall_url = f"https://api.unpaywall.org/v2/{doi}?email={email}"
-
-            response = requests.get(unpaywall_url, timeout=5)
-            if response.status_code == 200:
-                data = response.json()
-
-                # Check for open access PDF
-                if data.get('is_oa'):
-                    best_oa_location = data.get('best_oa_location')
-                    if best_oa_location:
-                        pdf_url = best_oa_location.get('url_for_pdf')
-                        if pdf_url:
-                            return pdf_url
-        except:
+            pdf_url = _unpaywall_pdf_url(doi, timeout=5)
+            if pdf_url:
+                return pdf_url
+        except Exception:
             pass
 
     return None
