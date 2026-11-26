@@ -165,8 +165,8 @@ def apply_template_to_args(args, template: Dict):
         args.export = template['format']
 
     # Apply citation style
-    if 'citation_style' in template and not args.citation:
-        args.citation = template['citation_style']
+    if 'citation_style' in template and not args.citations:
+        args.citations = template['citation_style']
 
     # Apply field selection
     if 'fields' in template and not args.export_fields:

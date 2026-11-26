@@ -17,7 +17,7 @@ MAX_HISTORY_ENTRIES = 100  # Maximum number of history entries to keep
 # ===== Extra helpers =====
 def show_abstract(result):
     """Open abstract in a new terminal window."""
-    abstract = result.get("abstract", "No abstract available.")
+    abstract = result.get("abstract") or "No abstract available."
     open_in_new_terminal(abstract)
 
 
@@ -65,6 +65,13 @@ def search(source, query, limit=10):
     elif source == "arxiv":
         return arxiv.search(query, limit)
     return []
+
+
+def _str(value):
+    """Return value as a stripped string; None and non-strings become ''."""
+    if value is None:
+        return ""
+    return str(value).strip()
 
 
 def normalize_string(s):
@@ -140,8 +147,8 @@ def is_duplicate(article1, article2):
     3. Tertiary: Author name matching (as additional confirmation)
     """
     # Level 1: DOI matching (most reliable)
-    doi1 = article1.get("doi", "").strip()
-    doi2 = article2.get("doi", "").strip()
+    doi1 = _str(article1.get("doi"))
+    doi2 = _str(article2.get("doi"))
 
     if doi1 and doi2:
         # Both have DOIs - compare them
@@ -228,11 +235,11 @@ def get_completeness_score(article):
                 score += 1
 
     # Bonus for having DOI (most valuable field)
-    if article.get('doi', '').strip():
+    if _str(article.get('doi')):
         score += 2
 
     # Bonus for having abstract (indicates complete metadata)
-    if article.get('abstract', '').strip():
+    if _str(article.get('abstract')):
         score += 1
 
     return score
@@ -285,8 +292,8 @@ def is_duplicate_with_strategy(article1, article2, strategy='auto', threshold=0.
     """
     if strategy == 'doi_only':
         # Only match by DOI
-        doi1 = article1.get("doi", "").strip()
-        doi2 = article2.get("doi", "").strip()
+        doi1 = _str(article1.get("doi"))
+        doi2 = _str(article2.get("doi"))
         if doi1 and doi2:
             return normalize_string(doi1) == normalize_string(doi2)
         return False
@@ -307,8 +314,8 @@ def is_duplicate_with_strategy(article1, article2, strategy='auto', threshold=0.
 
     else:  # 'auto' or default
         # Use existing multi-level logic with custom threshold
-        doi1 = article1.get("doi", "").strip()
-        doi2 = article2.get("doi", "").strip()
+        doi1 = _str(article1.get("doi"))
+        doi2 = _str(article2.get("doi"))
 
         if doi1 and doi2:
             return normalize_string(doi1) == normalize_string(doi2)
@@ -380,7 +387,7 @@ def deduplicate_advanced(results, strategy='auto', title_threshold=0.85, keep_pr
                     unique[dup_index] = article
             elif keep_preference == 'prefer_doi':
                 # Replace if new article has DOI and existing doesn't
-                if article.get('doi', '').strip() and not unique[dup_index].get('doi', '').strip():
+                if _str(article.get('doi')) and not _str(unique[dup_index].get('doi')):
                     unique[dup_index] = article
             # For 'first', do nothing (keep existing)
         else:
@@ -394,9 +401,43 @@ def deduplicate_advanced(results, strategy='auto', title_threshold=0.85, keep_pr
     return unique
 
 
+def _parse_year(value):
+    """Extract a 4-digit year from a year/date value, or None."""
+    import re
+    m = re.search(r"\b(\d{4})\b", _str(value))
+    return int(m.group(1)) if m else None
+
+
 def filter_by_date(results, date_range):
-    # TODO: implement date filtering
-    return results
+    """
+    Keep articles whose publication year falls within date_range.
+
+    Args:
+        results: List of article dictionaries
+        date_range: (FROM, TO) dates as YYYY-MM-DD (or YYYY) strings.
+            Articles only carry a year, so the comparison is year-based.
+            Articles with no known year are dropped.
+    """
+    if not results or not date_range:
+        return results
+
+    start, end = (_parse_year(d) for d in date_range)
+    if start is None or end is None:
+        print(f"Warning: Invalid date range {date_range[0]} {date_range[1]}; use YYYY-MM-DD. Skipping date filter.")
+        return results
+    if start > end:
+        start, end = end, start
+
+    filtered = []
+    for article in results:
+        year = _parse_year(article.get("year"))
+        if year is not None and start <= year <= end:
+            filtered.append(article)
+
+    removed = len(results) - len(filtered)
+    if removed:
+        print(f"Date filter ({start}-{end}): removed {removed} article(s)")
+    return filtered
 
 
 def paginate_results(results, page=1, page_size=20):
@@ -468,6 +509,7 @@ def show_results(results, args):
     # Only paginate if results exceed page size
     if total_results > page_size:
         paginated, total_pages, start_idx, end_idx = paginate_results(results, page, page_size)
+        page = start_idx // page_size + 1  # paginate_results clamps out-of-range pages
 
         # Show pagination info
         print(f"\n📄 Page {page} of {total_pages} | Showing {start_idx + 1}-{end_idx} of {total_results} results")
@@ -489,7 +531,7 @@ def show_results(results, args):
         if args.abstract:
             print("\n--- Abstracts ---")
             for i, r in enumerate(paginated, start=start_idx + 1):
-                print(f"[{i}] {r.get('abstract', 'No abstract available.')}")
+                print(f"[{i}] {r.get('abstract') or 'No abstract available.'}")
     else:
         # No pagination needed - show all results
         for i, r in enumerate(results, start=1):
@@ -505,7 +547,7 @@ def show_results(results, args):
         if args.abstract:
             print("\n--- Abstracts ---")
             for i, r in enumerate(results, start=1):
-                print(f"[{i}] {r.get('abstract', 'No abstract available.')}")
+                print(f"[{i}] {r.get('abstract') or 'No abstract available.'}")
 
     # Detailed view is independent of pagination
     if args.number:

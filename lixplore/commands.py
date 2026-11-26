@@ -458,11 +458,14 @@ def sort_results(results, sort_order):
     
     if sort_order == "newest":
         # Sort by year descending (newest first)
-        sorted_results.sort(key=lambda x: x.get('year', 0), reverse=True)
+        # Articles without a year go last
+        sorted_results.sort(key=lambda x: (dispatcher._parse_year(x.get('year')) is None,
+                                           -(dispatcher._parse_year(x.get('year')) or 0)))
     
     elif sort_order == "oldest":
-        # Sort by year ascending (oldest first)
-        sorted_results.sort(key=lambda x: x.get('year', 9999))
+        # Sort by year ascending (oldest first); articles without a year go last
+        sorted_results.sort(key=lambda x: (dispatcher._parse_year(x.get('year')) is None,
+                                           dispatcher._parse_year(x.get('year')) or 0))
     
     elif sort_order == "journal":
         # Sort by journal name alphabetically
@@ -471,13 +474,11 @@ def sort_results(results, sort_order):
     elif sort_order == "author":
         # Sort by first author's last name
         def get_first_author_last_name(article):
-            authors = article.get('authors', [])
-            if authors and len(authors) > 0:
-                # Get first author, try to extract last name
-                first_author = authors[0]
-                # Assume last name is the last word
-                parts = first_author.split()
-                return parts[-1].lower() if parts else ''
+            from lixplore.utils.citations import split_author_name
+            authors = [a for a in (article.get('authors') or []) if str(a or '').strip()]
+            if authors:
+                # Surname position depends on the source ("Smith J" vs "John Smith")
+                return split_author_name(authors[0], article.get('source'))[1].lower()
             return ''
         
         sorted_results.sort(key=get_first_author_last_name)
@@ -1022,7 +1023,8 @@ def run_main(args):
     from lixplore.utils.annotations import AnnotationManager, display_annotation
 
     # Annotation-only commands (don't require search)
-    if args.list_annotations:
+    # --filter-annotations on its own lists the matching annotations too
+    if args.list_annotations or args.filter_annotations:
         manager = AnnotationManager()
         filter_params = None
 
@@ -1035,16 +1037,19 @@ def run_main(args):
                     key = key.strip()
                     value = value.strip()
 
-                    if key == 'min_rating':
-                        filter_params['min_rating'] = int(value)
-                    elif key == 'max_rating':
-                        filter_params['max_rating'] = int(value)
+                    if key in ('min_rating', 'max_rating'):
+                        try:
+                            filter_params[key] = int(value)
+                        except ValueError:
+                            print(f"Warning: {key} must be a number 1-5, got '{value}'; ignoring it")
                     elif key == 'read_status':
                         filter_params['read_status'] = value
                     elif key == 'priority':
                         filter_params['priority'] = value
                     elif key == 'tag':
                         filter_params['tags'] = [value]
+                    else:
+                        print(f"Warning: Unknown filter '{key}'. Keys: min_rating, max_rating, read_status, priority, tag")
 
         annotations = manager.list_all(filter_params)
 
@@ -1450,6 +1455,10 @@ def run_main(args):
             merge_metadata=args.dedup_merge
         )
 
+    #  Filter by publication date if requested
+    if args.date and results:
+        results = dispatcher.filter_by_date(results, args.date)
+
     #  Enrich metadata if requested
     if args.enrich is not None and results:
         from lixplore.utils.enrichment import enrich_results
@@ -1539,19 +1548,7 @@ def run_main(args):
         # Save to search history
         dispatcher.save_to_history(query=query, sources=all_sources, result_count=len(results))
 
-        # If user requested detailed view(s) via -N, print them inline
-        if args.number:
-            for n in args.number:
-                if not isinstance(n, int):
-                    print(f"Invalid selection (not an integer): {n}")
-                    continue
-                if 1 <= n <= len(results):
-                    idx = n - 1
-                    print("\n=== Detailed View ===")
-                    # print dict as readable JSON
-                    print(json.dumps(results[idx], indent=2, ensure_ascii=False))
-                else:
-                    print(f"Selection out of range: {n} (valid 1..{len(results)})")
+        # Detailed view (-N) is printed by dispatcher.show_results above
 
         #  Download PDFs if requested
         if args.download_pdf:
