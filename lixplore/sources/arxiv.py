@@ -12,8 +12,35 @@ from datetime import date
 # Total matches the API reported for the last date-bounded search (alerts use
 # it to say how many papers were published, beyond the ones fetched)
 last_total: Optional[int] = None
+import time
 import requests
 import xml.etree.ElementTree as ET
+
+# arXiv asks API clients to wait 3 seconds between requests and answers
+# faster callers (enrichment, -A searches, alerts) with HTTP 429
+MIN_INTERVAL = 3.0
+RETRY_STATUSES = (429, 503)
+MAX_RETRIES = 2
+_last_request = 0.0
+
+
+def _get(url: str, params: Dict) -> requests.Response:
+    """GET with arXiv's rate limit, retrying 429/503 (honours Retry-After)."""
+    global _last_request
+    for attempt in range(MAX_RETRIES + 1):
+        wait = _last_request + MIN_INTERVAL - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        _last_request = time.monotonic()
+        response = requests.get(url, params=params, timeout=30)
+        if response.status_code not in RETRY_STATUSES or attempt == MAX_RETRIES:
+            return response
+        try:
+            delay = min(float(response.headers.get("Retry-After", "")), 30.0)
+        except ValueError:
+            delay = 5.0 * (attempt + 1)
+        time.sleep(delay)
+    return response
 
 
 class ArxivSource:
@@ -29,8 +56,13 @@ class ArxivSource:
         last_total = None
         results = []
         try:
+            search_query = self._and_terms(query)
+            if search_query == query and ":" not in query:
+                # User's own Boolean syntax without fields: search all fields as before
+                search_query = f"all:{query}"
             params = {
-                "search_query": f"all:{query}",
+                # Bare words would be ORed by arXiv; AND them like the alerts do
+                "search_query": search_query,
                 "start": 0,
                 "max_results": max_results
             }
@@ -42,7 +74,7 @@ class ArxivSource:
                 params["sortBy"] = "submittedDate"
                 params["sortOrder"] = "descending"
 
-            response = requests.get(self.base_url, params=params, timeout=10)
+            response = _get(self.base_url, params)
             response.raise_for_status()
 
             # Parse XML response
