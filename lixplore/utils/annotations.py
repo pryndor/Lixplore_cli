@@ -14,6 +14,7 @@ Allows users to:
 import hashlib
 import json
 import os
+import re
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -58,9 +59,19 @@ class AnnotationManager:
 
     def _get_article_id(self, article: Dict) -> str:
         """Get unique identifier for article (DOI or title hash)."""
-        doi = article.get('doi')
+        doi = str(article.get('doi') or '').strip()
         if doi:
-            return f"doi:{doi}"
+            # DOIs are case-insensitive and sources differ in case and prefix,
+            # so key on the normalised form
+            norm = re.sub(r"^https?://(dx\.)?doi\.org/", "", doi.lower())
+            key = f"doi:{norm}"
+            if key not in self.annotations:
+                # Annotations saved before normalisation keep their old key
+                for existing in self.annotations:
+                    if existing.startswith("doi:") and re.sub(
+                            r"^doi:(https?://(dx\.)?doi\.org/)?", "doi:", existing.lower()) == key:
+                        return existing
+            return key
 
         # hashlib, not hash(): Python salts hash() per process, so those IDs
         # changed every run and annotations were never found again
