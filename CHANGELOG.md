@@ -7,9 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `lixplore --update` checks PyPI for a new release and upgrades with the tool Lixplore was
+  installed with (pip, pipx, Homebrew, AUR or .deb), after asking. `--update check` only reports
+  (exit status 2 when an update is available); `--update yes` upgrades without asking. Source
+  checkouts are never changed. Lixplore does not check for updates on its own
+- `UNPAYWALL_EMAIL` sets the address sent to Unpaywall for open-access PDF lookups
+
+### Changed
+- arXiv: plain words in a query must all match (`neural networks` used to match either word);
+  queries with fields or operators are sent unchanged. Requests are spaced 3 seconds apart, as
+  arXiv asks, and HTTP 429/503 answers are retried
+- The man page is rewritten for the current options: annotations, TUI, alerts, `--update`,
+  `--install-man`, files, environment variables and exit status
+
 ### Fixed
 - `lixplore --tui` crashed when an older Textual (below 4, as shipped by Debian and Ubuntu) was
   installed. It now falls back to the Rich TUI, and `--check-tui` reports the version as too old
+- `-d FROM TO` was accepted but never applied; it now filters by publication year
+- `--sort oldest`/`newest` put articles without a year first; they now go last
+- `-N` printed the detailed view twice; `-a` printed "None" for a missing abstract
+- `-D` crashed on articles without a DOI or abstract
+- `-p` beyond the last page showed the wrong page number
+- `--template` crashed on every use
+- `--filter-annotations` on its own ended in "no source selected"; bad ratings no longer crash
+- `--enrich pubmed`/`arxiv` copied abstract, DOI, authors and year from a different paper when
+  the title search returned one; enrichment now requires a matching title
+- Europe PMC results never had abstracts; Crossref abstracts contained raw XML tags
+- Citations, BibTeX keys and `--sort author` swapped surname and given name for PubMed and
+  Europe PMC authors ("John, S." instead of "Smith, J.")
+- RIS and EndNote exports broke on titles or abstracts with line breaks; an EndNote record could
+  split in two
+- PDF downloads never used PubMed Central and never reached Unpaywall (it rejected the
+  placeholder email). PMC PDFs now come from NCBI's open-access dataset, for PubMed and Europe
+  PMC articles
+- Custom APIs: author lists became text like `['A', 'B']`, nested `response_path` and
+  `url[0].value`/`creators[*].creator` paths did not resolve
+- DOAJ queries containing `?`, `*`, `~` or `#` failed or were cut short
+- An interrupted save could corrupt the annotations file, which was then overwritten empty; saves
+  are now atomic and an unreadable file is kept as a backup. Same for the alerts history
+- The same paper with a differently cased DOI got separate annotations
+- Overlapping alert queries listed the same paper twice in one digest
+- Ctrl-C was swallowed during enrichment and PDF lookups
+- `--refresh` is documented as having no effect (searches were never cached)
 
 ## [1.2.3] - 2026-09-27
 
