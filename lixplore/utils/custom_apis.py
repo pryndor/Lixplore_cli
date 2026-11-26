@@ -80,7 +80,7 @@ def list_custom_apis() -> List[str]:
             with open(CUSTOM_API_CONFIG, 'r', encoding='utf-8') as f:
                 configs = json.load(f)
                 apis.extend(list(configs.keys()))
-        except:
+        except Exception:
             pass
 
     return sorted(set(apis))

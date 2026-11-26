@@ -26,7 +26,7 @@ def load_config() -> Dict:
         try:
             with open(CONFIG_FILE, 'r') as f:
                 return json.load(f)
-        except:
+        except Exception:
             pass
     return {}
 

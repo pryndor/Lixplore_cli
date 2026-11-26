@@ -19,7 +19,7 @@ def _supports_unicode() -> bool:
     try:
         "█▓▒░".encode(sys.stdout.encoding or "utf-8")
         return True
-    except:
+    except Exception:
         return False
 
 

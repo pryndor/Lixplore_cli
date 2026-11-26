@@ -81,7 +81,7 @@ def get_scihub_mirror() -> Optional[str]:
                 mirror = f.read().strip()
                 if mirror:
                     return mirror
-        except:
+        except Exception:
             pass
     return None
 
@@ -361,7 +361,7 @@ def try_scihub_download(article: Dict, output_dir: str) -> Optional[str]:
             if download_pdf_from_url(pdf_url, output_path):
                 return output_path
 
-    except:
+    except Exception:
         pass
 
     return None

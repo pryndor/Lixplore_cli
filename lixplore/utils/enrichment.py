@@ -57,7 +57,7 @@ def validate_doi(doi: str) -> bool:
     try:
         response = requests.head(f'https://doi.org/{doi}', timeout=5, allow_redirects=True)
         return response.status_code == 200
-    except:
+    except Exception:
         return False
 
 
@@ -106,7 +106,7 @@ def resolve_doi(doi: str) -> Dict:
                 'doi': doi,
                 'abstract': _text(data.get('abstract'))
             }
-    except:
+    except Exception:
         pass
 
     return None
@@ -143,7 +143,7 @@ def find_missing_doi(article: Dict) -> str:
                 found_title = ' '.join(items[0].get('title', []))
                 if _text(found_title).lower() == _text(title).lower():
                     return items[0].get('DOI', '')
-    except:
+    except Exception:
         pass
 
     return ''
@@ -218,7 +218,7 @@ def enrich_from_pubmed(article: Dict) -> Dict:
                 for key in ['authors', 'abstract', 'journal', 'year', 'doi']:
                     if match.get(key) and not enriched.get(key):
                         enriched[key] = match[key]
-    except:
+    except Exception:
         pass
 
     return enriched
@@ -253,7 +253,7 @@ def enrich_from_arxiv(article: Dict) -> Dict:
                 for key in ['authors', 'abstract', 'journal', 'year']:
                     if match.get(key) and not enriched.get(key):
                         enriched[key] = match[key]
-    except:
+    except Exception:
         pass
 
     return enriched

@@ -39,7 +39,7 @@ def format_article_for_review(article: dict, article_number: int = None) -> str:
         width = shutil.get_terminal_size().columns
         # Use reasonable limits: minimum 80, maximum 120
         width = max(80, min(width, 120))
-    except:
+    except Exception:
         width = 100  # fallback default
 
     lines = []
@@ -173,7 +173,7 @@ def open_article_in_terminal(article: dict, article_number: int = None):
         print("\n" + formatted_text + "\n")
         try:
             os.remove(script_path)
-        except:
+        except Exception:
             pass
 
     elif system == "Darwin":  # macOS
