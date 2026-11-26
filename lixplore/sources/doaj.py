@@ -12,7 +12,9 @@ from datetime import date
 # Total matches the API reported for the last date-bounded search (alerts use
 # it to say how many papers were published, beyond the ones fetched)
 last_total: Optional[int] = None
+import re
 import requests
+from urllib.parse import quote
 
 
 class DOAJSource:
@@ -29,7 +31,10 @@ class DOAJSource:
         results = []
         try:
             # DOAJ API v3 - query is part of the URL path
-            url = f"{self.base_url}/{query}"
+            # DOAJ rejects Lucene wildcards/fuzzy search (?, *, ~) with HTTP 400,
+            # so make them literal; then encode so "?" or "#" cannot end the path
+            safe_query = re.sub(r"(?<!\\)([?*~])", r"\\\1", query)
+            url = f"{self.base_url}/{quote(safe_query, safe='')}"
             params = {
                 "pageSize": max_results,
                 "page": 1
