@@ -244,6 +244,17 @@ lixplore --show-pdf-dir
 # List Zotero collections:
 lixplore --show-zotero-collections
 
+## Updating
+
+# Check for a new version:
+lixplore --update check
+
+# Upgrade (pip, pipx, Homebrew, AUR or .deb; asks first):
+lixplore --update
+
+# Refresh the man page after updating:
+lixplore --install-man
+
 ## Help and Examples
 
 # Show quick examples:

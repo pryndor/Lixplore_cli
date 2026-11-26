@@ -2,7 +2,7 @@
 
 > Academic literature search and export tool for multiple databases (PubMed, Crossref, DOAJ, EuropePMC, arXiv).
 > Export results in various formats (CSV, Excel, JSON, BibTeX, RIS, EndNote, XML).
-> More information: <https://github.com/yourusername/lixplore>.
+> More information: <https://github.com/pryndor/Lixplore_cli>.
 
 - Launch the interactive TUI (arrow-key navigation, no Enter required to move):
 
@@ -91,3 +91,11 @@
 - Sort by journal alphabetically:
 
 `lixplore -A -q "{{AI research}}" -m {{50}} -D --sort journal -X xlsx`
+
+- Check whether a newer version is available:
+
+`lixplore --update check`
+
+- Update Lixplore with the tool it was installed with (asks first):
+
+`lixplore --update`

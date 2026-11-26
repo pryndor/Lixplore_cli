@@ -10,6 +10,7 @@
 - [Custom API Management](#custom-api-management)
 - [PDF Configuration](#pdf-configuration)
 - [Reference Manager Configuration](#reference-manager-configuration)
+- [Updating](#updating)
 - [Help & Examples](#help--examples)
 
 ---
@@ -62,28 +63,8 @@ SEARCH HISTORY (15 searches)
 
 ### `--refresh`
 
-**Description:** Bypass cache and fetch fresh results.
-
-**Syntax:**
-```bash
-lixplore [SOURCE] -q "QUERY" --refresh
-```
-
-**Type:** Boolean flag
-
-**Cache Duration:** 7 days (default)
-
-### Examples
-
-**Example 1: Fresh Search**
-```bash
-lixplore -P -q "breaking news topic" -m 10 --refresh
-```
-
-**Example 2: Update Cached Search**
-```bash
-lixplore -A -q "COVID-19" -m 50 --refresh -D
-```
+**Description:** No effect. Searches always query the sources live, so there
+is nothing to bypass. The flag is kept so existing scripts keep working.
 
 ---
 
@@ -433,6 +414,54 @@ Use collection key with:
 
 ---
 
+## Updating
+
+### `--update [MODE]`
+
+**Description:** Check PyPI for a newer Lixplore and upgrade it with the tool
+it was installed with. Lixplore never checks for updates on its own.
+
+**Syntax:**
+```bash
+lixplore --update [install|check|yes]
+```
+
+| Mode | What it does |
+|---|---|
+| `install` (default) | Shows the new version and the change log link, then upgrades after you confirm |
+| `check` | Only reports. Exit status 0 = up to date, 2 = update available, 1 = error |
+| `yes` | Upgrades without asking (for scripts and cron) |
+
+**What runs for each installation method:**
+
+| Installed with | Upgrade command |
+|---|---|
+| pip | `python -m pip install --upgrade lixplore-cli` (adds `[tui]` if Textual is installed, `--user` for user installs) |
+| pipx | `pipx upgrade lixplore-cli` |
+| Homebrew | `brew upgrade pryndor/lixplore/lixplore-cli` |
+| AUR | `yay -S lixplore-cli` or `paru -S lixplore-cli` (manual `makepkg` steps if neither is installed) |
+| .deb | downloads the .deb from the GitHub release and runs `sudo apt install` on it |
+| Source checkout | nothing; prints the `git pull` command |
+| System Python (PEP 668) | nothing; explains how to reinstall with pipx |
+
+Homebrew and AUR packages can appear a little after the PyPI release.
+
+### Examples
+
+```bash
+# Is there a new version?
+lixplore --update check
+
+# Upgrade, then refresh the man page
+lixplore --update
+lixplore --install-man
+
+# Weekly unattended upgrade (cron)
+0 9 * * 1 lixplore --update yes
+```
+
+---
+
 ## Help & Examples
 
 ### `--examples`
@@ -624,7 +653,7 @@ lixplore -P -q "query" -m 20 --refresh
 lixplore --list-profiles
 
 # Check profile exists
-ls ~/.lixplore/profiles/
+cat ~/.lixplore/profiles.json
 
 # Delete and recreate
 lixplore --delete-profile problematic_profile
@@ -633,4 +662,4 @@ lixplore -P -q "test" -X xlsx --save-profile new_profile
 
 ---
 
-**Last Updated:** 2024-12-28
+**Last Updated:** 2026-11-26

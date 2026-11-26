@@ -324,6 +324,18 @@ An NCBI API key raises PubMed's rate limit from 3 to 10 requests per second ([ge
 
 Open-access PDF lookup (`--download-pdf`, `--show-pdf-links`) asks Unpaywall, which needs a real email address. It uses `UNPAYWALL_EMAIL`, or else the PubMed email above; without either, the Unpaywall step is skipped.
 
+### 🔄 Updating
+
+Lixplore can update itself with whichever tool you installed it with (pip, pipx, Homebrew, AUR or the .deb):
+
+```bash
+lixplore --update check   # only check: is a newer version on PyPI?
+lixplore --update         # show the new version and upgrade after you confirm
+lixplore --update yes     # upgrade without asking (scripts)
+```
+
+A source checkout is never changed; it prints the `git pull` command instead. Lixplore never checks for updates on its own. After updating, refresh the man page with `lixplore --install-man`.
+
 ### ✅ Verify Installation
 
 ```bash

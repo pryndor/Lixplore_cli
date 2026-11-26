@@ -87,9 +87,13 @@
 - [`--shell`](#interactive-flags) - Shell mode (deprecated)
 - [`--wizard`](#interactive-flags) - Wizard mode (deprecated)
 
-### Utility (12 flags)
+### Utility (16 flags)
+- [`--update`](#utility-flags) - Check for and install a new release
+- [`--install-man`](#utility-flags) - Install the man page
+- [`--check-tui`](#utility-flags) - Diagnose TUI problems
+- [`--alerts`](#utility-flags) - New-paper alerts
 - [`-H, --history`](#utility-flags) - Search history
-- [`--refresh`](#utility-flags) - Bypass cache
+- [`--refresh`](#utility-flags) - No effect (kept for compatibility)
 - [`--examples`](#utility-flags) - Show examples
 - [`--list-profiles`](#utility-flags) - List profiles
 - [`--delete-profile`](#utility-flags) - Delete profile
@@ -203,6 +207,7 @@ Launch interactive interfaces for easier usage.
 Configuration, management, and helper commands.
 
 **Features:**
+- Self-update (`--update`)
 - Search history
 - Profile management
 - Template management
@@ -489,4 +494,4 @@ man lixplore
 **Total Flags:** 71
 **Documentation Updated:** 2024-12-28
 
-For updates and more information, visit the [GitHub repository](https://github.com/yourusername/lixplore).
+For updates and more information, visit the [GitHub repository](https://github.com/pryndor/Lixplore_cli).
