@@ -20,7 +20,7 @@ from typing import Dict, List
 
 from . import notify, render
 from .config import DAY_NAMES, AlertConfig, ConfigError, load_config, load_dotenv, parse_days
-from .state import SeenState
+from .state import SeenState, article_keys
 
 REPORT_DIR = "reports"
 ATTACH_EXT = {"csv": "csv", "bibtex": "bib", "ris": "ris", "json": "json", "xlsx": "xlsx"}
@@ -59,6 +59,9 @@ def fetch(cfg: AlertConfig, state: SeenState):
     results: List[render.AlertResult] = []
     failures: List[str] = []
     all_new: List[Dict] = []
+    # Keys of papers already placed in this digest: overlapping alert
+    # queries must not list (and attach) the same paper twice
+    in_digest = set()
 
     for alert in cfg.alerts:
         found: List[Dict] = []
@@ -86,7 +89,9 @@ def fetch(cfg: AlertConfig, state: SeenState):
         result = render.AlertResult(alert.name, alert.query,
                                     by_source={s: [] for s in alert.sources}, not_shown=not_shown)
         for a in found:
-            if not state.is_seen(a):
+            keys = article_keys(a)
+            if not state.is_seen(a) and not in_digest.intersection(keys):
+                in_digest.update(keys)
                 result.by_source.setdefault(a.get("source", ""), []).append(a)
         print(f"[{alert.name}] {result.total} new after dedupe and history check")
         results.append(result)

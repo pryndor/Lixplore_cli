@@ -57,5 +57,8 @@ class SeenState:
         cutoff = (date.today() - timedelta(days=PRUNE_AFTER_DAYS)).isoformat()
         self.seen = {k: v for k, v in self.seen.items() if v >= cutoff}
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as f:
+        # Write then swap, so an interrupted save cannot corrupt the history
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"seen": self.seen}, f, indent=0, sort_keys=True)
+        os.replace(tmp, self.path)

@@ -32,15 +32,27 @@ class AnnotationManager:
             try:
                 with open(ANNOTATIONS_FILE, 'r', encoding='utf-8') as f:
                     return json.load(f)
-            except (json.JSONDecodeError, IOError):
+            except (json.JSONDecodeError, IOError) as e:
+                # Keep the unreadable file: the next save would otherwise
+                # overwrite it and every annotation in it would be lost
+                backup = f"{ANNOTATIONS_FILE}.corrupt-{datetime.now():%Y%m%d%H%M%S}"
+                try:
+                    os.replace(ANNOTATIONS_FILE, backup)
+                    print(f"Warning: Could not read annotations ({e}); moved the file to {backup}")
+                except OSError:
+                    print(f"Warning: Could not read annotations: {e}")
                 return {}
         return {}
 
     def _save_annotations(self):
         """Save annotations to file."""
+        # Write to a temporary file and swap it in, so an interrupted save
+        # cannot leave a half-written (unreadable) annotations file
+        tmp = f"{ANNOTATIONS_FILE}.tmp"
         try:
-            with open(ANNOTATIONS_FILE, 'w', encoding='utf-8') as f:
+            with open(tmp, 'w', encoding='utf-8') as f:
                 json.dump(self.annotations, f, indent=2, ensure_ascii=False)
+            os.replace(tmp, ANNOTATIONS_FILE)
         except IOError as e:
             print(f"Warning: Could not save annotations: {e}")
 
