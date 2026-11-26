@@ -7,10 +7,12 @@ Export utilities for Lixplore - support multiple academic formats
 import csv
 import json
 import os
+import re
 import zipfile
 from datetime import datetime
 from typing import List, Dict
 import xml.etree.ElementTree as ET
+from lixplore.utils.citations import split_author_name
 from xml.dom import minidom
 
 try:
@@ -124,6 +126,17 @@ def generate_filename(base_name: str, extension: str, format: str = None) -> str
     export_dir = get_export_directory(format)
     
     return os.path.join(export_dir, filename)
+
+
+def _one_line(value) -> str:
+    """Collapse newlines/whitespace: RIS and EndNote tags must fit on one line,
+    and a blank line ends an EndNote record."""
+    return " ".join(str(value).split()) if value is not None else ""
+
+
+def _authors(result: Dict) -> List[str]:
+    """Author names without empty entries."""
+    return [_one_line(a) for a in (result.get('authors') or []) if _one_line(a)]
 
 
 def filter_fields(results: List[Dict], fields: List[str] = None) -> List[Dict]:
@@ -273,11 +286,12 @@ def export_to_bibtex(results: List[Dict], filename: str = None, fields: List[str
     with open(filename, 'w', encoding='utf-8') as bibfile:
         for i, result in enumerate(results, start=1):
             # Generate citation key
-            first_author = ""
-            if result.get('authors'):
-                first_author = result['authors'][0].split()[-1] if result['authors'] else ""
-            year = result.get('year', datetime.now().year)
-            citation_key = f"{first_author}{year}_{i}" if first_author else f"article{year}_{i}"
+            authors = _authors(result)
+            # Keys may only hold letters, digits and a few symbols
+            surname = split_author_name(authors[0], result.get('source'))[1] if authors else ""
+            first_author = re.sub(r"[^A-Za-z0-9]", "", surname)
+            year = re.sub(r"[^0-9]", "", str(result.get('year') or ""))
+            citation_key = f"{first_author or 'article'}{year}_{i}"
             
             # Determine entry type
             entry_type = "article"
@@ -287,12 +301,11 @@ def export_to_bibtex(results: List[Dict], filename: str = None, fields: List[str
             
             # Add fields
             if result.get('title'):
-                title = result['title'].replace('{', '').replace('}', '')
+                title = _one_line(result['title']).replace('{', '').replace('}', '')
                 bibfile.write(f"  title = {{{title}}},\n")
             
-            if result.get('authors'):
-                authors = " and ".join(result['authors'])
-                bibfile.write(f"  author = {{{authors}}},\n")
+            if authors:
+                bibfile.write(f"  author = {{{' and '.join(authors)}}},\n")
             
             if result.get('journal'):
                 bibfile.write(f"  journal = {{{result['journal']}}},\n")
@@ -307,7 +320,7 @@ def export_to_bibtex(results: List[Dict], filename: str = None, fields: List[str
                 bibfile.write(f"  url = {{{result['url']}}},\n")
             
             if result.get('abstract'):
-                abstract = result['abstract'].replace('{', '').replace('}', '')
+                abstract = _one_line(result['abstract']).replace('{', '').replace('}', '')
                 bibfile.write(f"  abstract = {{{abstract}}},\n")
             
             # Close entry
@@ -350,36 +363,35 @@ def export_to_ris(results: List[Dict], filename: str = None, fields: List[str] =
             
             # TI - Title
             if result.get('title'):
-                risfile.write(f"TI  - {result['title']}\n")
+                risfile.write(f"TI  - {_one_line(result['title'])}\n")
             
             # AU - Authors (one per line)
-            if result.get('authors'):
-                for author in result['authors']:
-                    risfile.write(f"AU  - {author}\n")
+            for author in _authors(result):
+                risfile.write(f"AU  - {author}\n")
             
             # JO - Journal name
             if result.get('journal'):
-                risfile.write(f"JO  - {result['journal']}\n")
+                risfile.write(f"JO  - {_one_line(result['journal'])}\n")
             
             # PY - Publication year
             if result.get('year'):
-                risfile.write(f"PY  - {result['year']}\n")
+                risfile.write(f"PY  - {_one_line(result['year'])}\n")
             
             # DO - DOI
             if result.get('doi'):
-                risfile.write(f"DO  - {result['doi']}\n")
+                risfile.write(f"DO  - {_one_line(result['doi'])}\n")
             
             # UR - URL
             if result.get('url'):
-                risfile.write(f"UR  - {result['url']}\n")
+                risfile.write(f"UR  - {_one_line(result['url'])}\n")
             
             # AB - Abstract
             if result.get('abstract'):
-                risfile.write(f"AB  - {result['abstract']}\n")
+                risfile.write(f"AB  - {_one_line(result['abstract'])}\n")
             
             # DB - Database (source)
             if result.get('source'):
-                risfile.write(f"DB  - {result['source']}\n")
+                risfile.write(f"DB  - {_one_line(result['source'])}\n")
             
             # ER - End of reference
             risfile.write("ER  - \n\n")
@@ -616,36 +628,35 @@ def export_to_enw(results: List[Dict], filename: str = None, fields: List[str] =
             
             # %T - Title
             if result.get('title'):
-                enwfile.write(f"%T {result['title']}\n")
+                enwfile.write(f"%T {_one_line(result['title'])}\n")
             
             # %A - Authors (one per line)
-            if result.get('authors'):
-                for author in result['authors']:
-                    enwfile.write(f"%A {author}\n")
+            for author in _authors(result):
+                enwfile.write(f"%A {author}\n")
             
             # %J - Journal name
             if result.get('journal'):
-                enwfile.write(f"%J {result['journal']}\n")
+                enwfile.write(f"%J {_one_line(result['journal'])}\n")
             
             # %D - Publication year
             if result.get('year'):
-                enwfile.write(f"%D {result['year']}\n")
+                enwfile.write(f"%D {_one_line(result['year'])}\n")
             
             # %R - DOI
             if result.get('doi'):
-                enwfile.write(f"%R {result['doi']}\n")
+                enwfile.write(f"%R {_one_line(result['doi'])}\n")
             
             # %U - URL
             if result.get('url'):
-                enwfile.write(f"%U {result['url']}\n")
+                enwfile.write(f"%U {_one_line(result['url'])}\n")
             
             # %X - Abstract
             if result.get('abstract'):
-                enwfile.write(f"%X {result['abstract']}\n")
+                enwfile.write(f"%X {_one_line(result['abstract'])}\n")
             
             # %~ - Name of database (source)
             if result.get('source'):
-                enwfile.write(f"%~ {result['source']}\n")
+                enwfile.write(f"%~ {_one_line(result['source'])}\n")
             
             # End of record (blank line)
             enwfile.write("\n")

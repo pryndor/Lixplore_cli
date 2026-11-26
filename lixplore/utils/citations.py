@@ -4,21 +4,51 @@
 Citation formatting utilities for Lixplore - support for APA, MLA, Chicago, and IEEE styles
 """
 
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
+
+# Sources whose author strings put the surname first ("Smith John", "Smith J");
+# the others give "John Smith"
+SURNAME_FIRST_SOURCES = {"pubmed", "europepmc"}
+SURNAME_PARTICLES = {"van", "von", "der", "den", "de", "del", "della", "di", "da",
+                     "dos", "das", "du", "la", "le", "ter", "ten", "al", "el", "bin"}
 
 
-def format_authors_apa(authors: List[str]) -> str:
+def split_author_name(author: str, source: Optional[str] = None) -> Tuple[List[str], str]:
+    """Split an author string into (given-name parts, surname) for its source."""
+    text = str(author or "").strip()
+    if "," in text:
+        # "Smith, John" is surname-first whatever the source
+        last, _, given = text.partition(",")
+        return given.split(), " ".join(last.split())
+    parts = text.split()
+    if not parts:
+        return [], ""
+    if len(parts) == 1:
+        return [], parts[0]
+    if (source or "").lower() in SURNAME_FIRST_SOURCES:
+        # Lowercase particles belong to the surname: "van Galen Isa F"
+        i = 0
+        while i < len(parts) - 2 and parts[i].lower() in SURNAME_PARTICLES:
+            i += 1
+        return parts[i + 1:], " ".join(parts[:i + 1])
+    return parts[:-1], parts[-1]
+
+
+def _clean(authors) -> List[str]:
+    return [" ".join(str(a).split()) for a in (authors or []) if str(a or "").strip()]
+
+
+def format_authors_apa(authors: List[str], source: Optional[str] = None) -> str:
     """Format authors for APA style: Last, F. M."""
+    authors = _clean(authors)
     if not authors:
         return ""
 
     formatted = []
     for author in authors:
-        parts = author.split()
-        if len(parts) >= 2:
-            # Assume last name is last, first name(s) are first
-            last = parts[-1]
-            initials = '. '.join([p[0] for p in parts[:-1]]) + '.'
+        given, last = split_author_name(author, source)
+        if given:
+            initials = '. '.join([p[0] for p in given]) + '.'
             formatted.append(f"{last}, {initials}")
         else:
             formatted.append(author)
@@ -31,18 +61,17 @@ def format_authors_apa(authors: List[str]) -> str:
         return ', '.join(formatted[:-1]) + f", & {formatted[-1]}"
 
 
-def format_authors_mla(authors: List[str]) -> str:
+def format_authors_mla(authors: List[str], source: Optional[str] = None) -> str:
     """Format authors for MLA style: Last, First"""
+    authors = _clean(authors)
     if not authors:
         return ""
 
     formatted = []
     for author in authors:
-        parts = author.split()
-        if len(parts) >= 2:
-            last = parts[-1]
-            first = ' '.join(parts[:-1])
-            formatted.append(f"{last}, {first}")
+        given, last = split_author_name(author, source)
+        if given:
+            formatted.append(f"{last}, {' '.join(given)}")
         else:
             formatted.append(author)
 
@@ -54,23 +83,23 @@ def format_authors_mla(authors: List[str]) -> str:
         return ', '.join(formatted[:-1]) + f", and {formatted[-1]}"
 
 
-def format_authors_chicago(authors: List[str]) -> str:
+def format_authors_chicago(authors: List[str], source: Optional[str] = None) -> str:
     """Format authors for Chicago style: Last, First"""
     # Chicago uses same format as MLA
-    return format_authors_mla(authors)
+    return format_authors_mla(authors, source)
 
 
-def format_authors_ieee(authors: List[str]) -> str:
+def format_authors_ieee(authors: List[str], source: Optional[str] = None) -> str:
     """Format authors for IEEE style: F. M. Last"""
+    authors = _clean(authors)
     if not authors:
         return ""
 
     formatted = []
     for author in authors:
-        parts = author.split()
-        if len(parts) >= 2:
-            last = parts[-1]
-            initials = '. '.join([p[0] for p in parts[:-1]]) + '.'
+        given, last = split_author_name(author, source)
+        if given:
+            initials = '. '.join([p[0] for p in given]) + '.'
             formatted.append(f"{initials} {last}")
         else:
             formatted.append(author)
@@ -91,15 +120,15 @@ def format_citation_apa(article: Dict) -> str:
     # Authors
     authors = article.get('authors', [])
     if authors:
-        parts.append(format_authors_apa(authors))
+        parts.append(format_authors_apa(authors, article.get('source')))
 
     # Year
     year = article.get('year', '')
-    if year:
-        parts.append(f"({year}).")
+    # APA writes "(n.d.)" when the date is unknown
+    parts.append(f"({year})." if year else "(n.d.).")
 
     # Title
-    title = article.get('title', '')
+    title = (article.get('title') or '').rstrip('. ')  # styles add their own period
     if title:
         parts.append(f"{title}.")
 
@@ -129,10 +158,10 @@ def format_citation_mla(article: Dict) -> str:
     # Authors
     authors = article.get('authors', [])
     if authors:
-        parts.append(format_authors_mla(authors) + '.')
+        parts.append(format_authors_mla(authors, article.get('source')) + '.')
 
     # Title in quotes
-    title = article.get('title', '')
+    title = (article.get('title') or '').rstrip('. ')  # styles add their own period
     if title:
         parts.append(f'"{title}."')
 
@@ -167,10 +196,10 @@ def format_citation_chicago(article: Dict) -> str:
     # Authors
     authors = article.get('authors', [])
     if authors:
-        parts.append(format_authors_chicago(authors) + '.')
+        parts.append(format_authors_chicago(authors, article.get('source')) + '.')
 
     # Title in quotes
-    title = article.get('title', '')
+    title = (article.get('title') or '').rstrip('. ')  # styles add their own period
     if title:
         parts.append(f'"{title}."')
 
@@ -205,10 +234,10 @@ def format_citation_ieee(article: Dict) -> str:
     # Authors
     authors = article.get('authors', [])
     if authors:
-        parts.append(format_authors_ieee(authors) + ',')
+        parts.append(format_authors_ieee(authors, article.get('source')) + ',')
 
     # Title in quotes
-    title = article.get('title', '')
+    title = (article.get('title') or '').rstrip('. ')  # styles add their own period
     if title:
         parts.append(f'"{title},"')
 
