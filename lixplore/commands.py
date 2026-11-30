@@ -385,6 +385,37 @@ For more information, visit: https://github.com/pryndor/Lixplore_cli
         help="Install the lixplore man page so 'man lixplore' works. Works for any install method (pip, pipx, clone)."
     )
 
+    # ===== AI =====
+    ai_group = parser.add_argument_group(
+        '[AI]',
+        'Opt-in AI help for literature reviews (local or hosted models, or your own API key). '
+        'Nothing is sent unless one of these options is used. Needs: pip install "lixplore-cli[ai]" '
+        'for Anthropic; other providers work without extra packages.'
+    )
+    ai_group.add_argument(
+        "--ai", nargs="*", metavar="MODE",
+        help="Set up and check AI providers. MODE: setup (interactive), list, models [PROVIDER], "
+             "check (default), test, use PROVIDER [MODEL], remove PROVIDER. "
+             "Example: lixplore --ai setup"
+    )
+    ai_group.add_argument(
+        "--ai-provider", metavar="NAME",
+        help="AI provider for this run instead of the default (anthropic, openai, gemini, mistral, "
+             "cohere, azure, openrouter, groq, together, huggingface, ollama, lmstudio, llamacpp, vllm)"
+    )
+    ai_group.add_argument(
+        "--ai-model", metavar="MODEL",
+        help="AI model for this run instead of the provider's saved model"
+    )
+    ai_group.add_argument(
+        "--ai-dry-run", action="store_true",
+        help="Print the exact prompts and data that would be sent to the AI, and send nothing"
+    )
+    ai_group.add_argument(
+        "--ai-no-cache", action="store_true",
+        help="Ask the AI again instead of reusing a cached answer (answers are cached 30 days)"
+    )
+
     # ===== ANNOTATIONS =====
     annotation_group = parser.add_argument_group(
         '[ANNOTATIONS]',
@@ -1002,6 +1033,11 @@ def run_main(args):
         import sys
         from lixplore.utils.updater import run_update
         sys.exit(run_update(args.update))
+
+    if getattr(args, 'ai', None) is not None:
+        import sys
+        from lixplore.ai.manage import run_ai_command
+        sys.exit(run_ai_command(args.ai))
 
     if getattr(args, 'alerts', None):
         import sys

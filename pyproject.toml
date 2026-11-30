@@ -61,9 +61,15 @@ tui = [
     "rich>=13.0.0",
     "textual>=4.0.0",
 ]
+ai = [
+    "anthropic>=2.0; python_version >= '3.10'",
+    "anthropic>=0.70,<1; python_version < '3.10'",
+]
 all = [
     "rich>=13.0.0",
     "textual>=4.0.0",
+    "anthropic>=2.0; python_version >= '3.10'",
+    "anthropic>=0.70,<1; python_version < '3.10'",
 ]
 dev = [
     "pytest>=6.0",
@@ -84,7 +90,7 @@ lixplore = "lixplore.cli:main"
 lixplore-alerts = "lixplore.alerts.runner:main"
 
 [tool.setuptools]
-packages = ["lixplore", "lixplore.sources", "lixplore.utils", "lixplore.alerts", "lixplore.tui", "lixplore.templates"]
+packages = ["lixplore", "lixplore.sources", "lixplore.utils", "lixplore.alerts", "lixplore.ai", "lixplore.tui", "lixplore.templates"]
 
 [tool.setuptools.package-data]
 lixplore = ["py.typed"]
