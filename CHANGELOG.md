@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Opt-in AI help for literature reviews. Providers: Anthropic (official SDK, `[ai]` extra,
+  default model `claude-opus-5-5`), OpenAI, Gemini, Mistral, Cohere, Azure OpenAI, OpenRouter,
+  Groq, Together, Hugging Face, and local Ollama, LM Studio, llama.cpp and vLLM. Nothing is sent
+  unless an AI option is used
+- `lixplore --ai setup|list|models|check|test|use|remove` to configure providers. Keys come from
+  environment variables or `.env`, the OS keyring (if `keyring` is installed) or
+  `~/.lixplore/ai.json` (mode 0600) and are only shown masked
+- `--ai-query`: review question to PICO and one query per source, confirmed before searching
+- `--ai-screen`: include / exclude / unsure per title and abstract with a reason, saved as
+  annotations and export columns; `-S included|excluded|unsure`
+- `--ai-rank`, `--ai-tldr`, `--ai-summary` and `--ai-ask`; summaries and answers cite article
+  numbers, drop citations to articles that were not sent, and are saved in `exports/ai/`
+- `--ai-provider`, `--ai-model`, `--ai-dry-run` (print what would be sent) and `--ai-no-cache`
+- Offline unit tests (`tests/`), run in CI
+
 ## [1.2.4] - 2026-11-30
 
 ### Added

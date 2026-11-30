@@ -215,8 +215,9 @@ format.
 .TP
 .BR \-S " \fISELECTION\fR..., " \-\-select " \fISELECTION\fR..."
 Export only some results: numbers (\fB1 3 5\fR), ranges (\fB1\-10\fR),
-\fBodd\fR, \fBeven\fR, \fBfirst:N\fR or \fBtop:N\fR, \fBlast:N\fR. Patterns can
-be combined.
+\fBodd\fR, \fBeven\fR, \fBfirst:N\fR or \fBtop:N\fR, \fBlast:N\fR, and after
+\fB\-\-ai\-screen\fR in the same command \fBincluded\fR, \fBexcluded\fR or
+\fBunsure\fR. Patterns can be combined.
 .br
 Example: \fB\-S first:15 last:5\fR
 .TP
@@ -261,6 +262,72 @@ Apply a saved profile. Options given on the command line take precedence.
 .BR \-\-template " \fINAME\fR"
 Apply an export template: built-in \fBnature\fR, \fBscience\fR, \fBieee\fR, or
 your own in \fI~/.lixplore/templates/\fR.
+
+.SS "AI (opt-in)"
+Help for literature reviews from a local model (Ollama, LM Studio, llama.cpp,
+vLLM), a hosted open model (OpenRouter, Groq, Together, Hugging Face) or a
+proprietary model with your own key (Anthropic, OpenAI, Gemini, Mistral,
+Cohere, Azure OpenAI). Nothing is sent unless one of these options is used,
+and then only titles, abstracts and your question or criteria. Every answer
+is a suggestion to check: it refers to articles by their number, and
+citations to articles that were not sent are removed. The Anthropic backend
+needs \fBpip install "lixplore\-cli[ai]"\fR; the others need no extra package.
+.TP
+.BR \-\-ai " [\fIMODE\fR [\fIARGS\fR]]"
+Set up and check providers. \fIMODE\fR:
+.RS
+.IP \fBsetup\fR 18
+interactive: choose a provider and model, store the key, run a test
+.IP \fBlist\fR 18
+supported providers, which are configured, and the default
+.IP "\fBmodels\fR [\fIP\fR]" 18
+models a provider offers
+.IP \fBcheck\fR 18
+default: provider, model, endpoint and key (masked)
+.IP \fBtest\fR 18
+send one tiny request
+.IP "\fBuse\fR \fIP\fR [\fIM\fR]" 18
+make provider \fIP\fR (and model \fIM\fR) the default
+.IP "\fBremove\fR \fIP\fR" 18
+delete the stored key and settings for \fIP\fR
+.RE
+.TP
+.BR \-\-ai\-query " \fIQUESTION\fR"
+Turn a review question into PICO elements and one query per selected source
+in its own syntax (PubMed tags and MeSH, Europe PMC and arXiv fields, DOAJ
+query strings, Crossref keywords). The queries are shown and the search runs
+after you confirm. Use instead of \fB\-q\fR.
+.TP
+.BR \-\-ai\-screen " \fICRITERIA\fR"
+Label each title and abstract include, exclude or unsure, with a reason and
+the deciding criterion. Saved as annotations (tags \fBai:include\fR,
+\fBai:exclude\fR, \fBai:unsure\fR and a comment) and as export columns.
+\fICRITERIA\fR is text, or \fB@\fR\fIFILE\fR to read it from a file.
+.TP
+.BR \-\-ai\-rank " [\fIQUESTION\fR]"
+Re-order results by relevance (0\-100) to \fIQUESTION\fR, or to the
+\fB\-\-ai\-query\fR or \fB\-q\fR text.
+.TP
+.B \-\-ai\-tldr
+Add a one-sentence summary per article, shown after the results and exported.
+.TP
+.BR \-\-ai\-summary " [\fIQUESTION\fR]"
+Evidence summary of the results (themes, agreement, conflicts, gaps) citing
+article numbers. After \fB\-\-ai\-screen\fR, only articles screened in are
+used. Saved in \fIexports/ai/\fR.
+.TP
+.BR \-\-ai\-ask " \fIQUESTION\fR"
+Answer a question from the fetched abstracts only, citing article numbers,
+or say that the abstracts do not answer it. Saved in \fIexports/ai/\fR.
+.TP
+.BR \-\-ai\-provider " \fINAME\fR, " \-\-ai\-model " \fIMODEL\fR"
+Use another provider or model for this command only.
+.TP
+.B \-\-ai\-dry\-run
+Print the exact prompts that would be sent, and send nothing.
+.TP
+.B \-\-ai\-no\-cache
+Ask again instead of reusing an answer cached in the last 30 days.
 
 .SS "Annotations"
 Annotations are kept in \fI~/.lixplore_annotations.json\fR and keyed by DOI (or
@@ -540,6 +607,20 @@ lixplore \-\-update            # upgrade (asks first)
 lixplore \-\-install\-man       # refresh this page afterwards
 .fi
 
+.TP
+.B AI-assisted review: question, screening, summary
+.nf
+lixplore \-P \-E \-\-ai\-query "does metformin reduce cancer risk in adults
+  with type 2 diabetes?" \-m 100 \-D \-\-ai\-screen @criteria.txt
+  \-\-ai\-summary \-S included \-X xlsx
+.fi
+.TP
+.B Local model, nothing leaves the computer
+.nf
+lixplore \-\-ai use ollama llama3.1
+lixplore \-P \-q "statins dementia" \-m 30 \-\-ai\-rank \-\-ai\-tldr
+.fi
+
 .SH TUI KEYS
 Keys of \fBlixplore \-\-tui\fR; press \fB?\fR inside for this list.
 \fBEsc\fR always goes back.
@@ -663,6 +744,16 @@ Sci-Hub mirror.
 .I ~/.lixplore/tui.json
 TUI settings.
 .TP
+.I ~/.lixplore/ai.json
+AI default provider and model, endpoints, and API keys when the OS keyring is
+not available (file mode 0600).
+.TP
+.I ~/.lixplore_cache/ai/
+AI answers, reused for 30 days.
+.TP
+.I ./exports/ai/
+AI summaries and answers (Markdown).
+.TP
 .I ~/Lixplore_PDFs/
 Downloaded PDFs, one folder per source.
 .TP
@@ -679,6 +770,14 @@ requests per second.
 .B UNPAYWALL_EMAIL
 Email address sent to Unpaywall when looking for free PDFs. Without it the
 PubMed email is used; with neither, Unpaywall is skipped.
+.TP
+.BR ANTHROPIC_API_KEY ", " OPENAI_API_KEY ", " GEMINI_API_KEY ", " MISTRAL_API_KEY ", " COHERE_API_KEY ", " AZURE_OPENAI_API_KEY ", " OPENROUTER_API_KEY ", " GROQ_API_KEY ", " TOGETHER_API_KEY ", " HF_TOKEN
+API keys for the AI providers. They are read before the OS keyring and
+\fI~/.lixplore/ai.json\fR, also from a \fI.env\fR file in the current
+directory.
+.TP
+.BR OLLAMA_HOST ", " LMSTUDIO_BASE_URL ", " LLAMACPP_BASE_URL ", " VLLM_BASE_URL ", " OPENAI_BASE_URL ", " AZURE_OPENAI_ENDPOINT
+Endpoints for local and self-hosted AI servers.
 .TP
 .BR LIXPLORE_QUERIES ", " LIXPLORE_SOURCES ", " LIXPLORE_MAX_RESULTS ", ..."
 Alerts settings, and channel credentials such as \fBEMAIL_SENDER\fR or

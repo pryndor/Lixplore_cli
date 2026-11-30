@@ -32,6 +32,7 @@ Search PubMed, arXiv, Crossref, DOAJ and Europe PMC in one command with Boolean 
 - 📬 **Paper Alerts** - Scheduled digests of new papers on 17 channels, via GitHub Actions or cron
 
 ### Advanced Features
+- 🤖 **AI Review Assistant (1.3.0, opt-in)** - Question → per-source Boolean queries, title/abstract screening, relevance ranking, TL;DRs, cited evidence summaries; local models or your own API key
 - 📥 **PDF Downloads** - Automatic PDF downloads from PMC, arXiv, Unpaywall, and SciHub (optional)
 - 🔗 **PDF Link Display** - Show clickable PDF links for open access articles in terminal (NEW!)
 - 📚 **Reference Manager Integration** - Direct Zotero API integration and Mendeley RIS export
@@ -219,6 +220,37 @@ Get new papers for your searches delivered on a schedule, run free by GitHub Act
 Each digest lists only papers new since the last one, with a CSV/BibTeX attachment. Full guide: [docs/guide/alerts.md](docs/guide/alerts.md).
 
 Prefer your own computer? `pip install -U lixplore-cli`, then `lixplore --alerts init` creates the settings file and `lixplore --alerts schedule` prints the cron / Task Scheduler line.
+
+---
+
+## 🤖 AI Review Assistant (opt-in, coming in 1.3.0)
+
+Built-in AI help for systematic and scoping reviews. Use a **local model** (Ollama, LM Studio, llama.cpp, vLLM: nothing leaves your computer), a **hosted open model** (OpenRouter, Groq, Together, Hugging Face) or a **proprietary model with your own key** (Anthropic Claude, OpenAI, Gemini, Mistral, Cohere, Azure OpenAI). Nothing is sent unless you use an `--ai-*` option.
+
+```bash
+pip install -U "lixplore-cli[ai]"   # the [ai] extra is only needed for Anthropic
+lixplore --ai setup                 # pick provider + model, paste the key (stored masked), test
+lixplore --ai check                 # what is configured; keys shown as sk-...a1b2
+```
+
+| Option | What it does |
+|---|---|
+| `--ai-query "question"` | PICO + one Boolean query per source in its own syntax (PubMed MeSH/[tiab], arXiv fields, ...); shown before searching |
+| `--ai-screen "criteria"` or `@file` | include / exclude / unsure with a reason per article, saved as annotations (`ai:include` ...) and export columns; `-S included` exports them |
+| `--ai-rank [question]` | re-order by relevance (0-100) |
+| `--ai-tldr` | one-sentence summary per article (also an export column) |
+| `--ai-summary [question]` | themes, agreement, conflicts, gaps, citing article numbers; saved to `exports/ai/` |
+| `--ai-ask "question"` | answer from the fetched abstracts only, with citations |
+| `--ai-provider`, `--ai-model` | switch provider or model for one command |
+| `--ai-dry-run` | print exactly what would be sent, send nothing |
+
+```bash
+# Question to screened, summarised, exported evidence
+lixplore -P -E --ai-query "does metformin reduce cancer risk in adults with type 2 diabetes?" \
+  -m 100 -D --ai-screen @criteria.txt --ai-summary -S included -X xlsx
+```
+
+Keys are read from environment variables or `.env` (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, ...), then the OS keyring, then `~/.lixplore/ai.json` (mode 0600). Every AI answer is a suggestion to verify: it cites article numbers, citations to articles that were not sent are removed, and answers are cached for 30 days.
 
 ---
 
