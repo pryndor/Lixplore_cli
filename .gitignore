@@ -51,7 +51,7 @@ tmp_rovodev_*
 *.tmp
 test.py
 test1.py
-test_*.py
+/test_*.py
 troubleshoot.py
 pub.py
 
