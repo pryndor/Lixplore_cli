@@ -1,0 +1,718 @@
+.TH LIXPLORE 1 "November 2026" "Lixplore" "User Commands"
+.SH NAME
+lixplore \- search, deduplicate, annotate and export academic literature
+.SH SYNOPSIS
+.B lixplore
+\fISOURCE\fR... (\fB\-q\fR \fIQUERY\fR | \fB\-au\fR \fIAUTHOR\fR | \fB\-DOI\fR \fIDOI\fR) [\fIOPTIONS\fR]
+.br
+.B lixplore \-\-tui
+.br
+.B lixplore \-\-alerts
+[\fIMODE\fR]
+.br
+.B lixplore \-\-update
+[\fBcheck\fR | \fByes\fR]
+.br
+.B lixplore
+[\fB\-R\fR \fIN\fR... | \fB\-H\fR | \fB\-\-list\-annotations\fR | \fIOTHER UTILITY OPTION\fR]
+.SH DESCRIPTION
+.B lixplore
+searches PubMed, Crossref, DOAJ, Europe PMC and arXiv (and any REST API you
+configure) with one command, removes duplicates across sources, and exports
+the results to CSV, Excel, JSON, BibTeX, RIS, EndNote (tagged and XML) and
+generic XML, or as APA, MLA, Chicago or IEEE citations.
+.PP
+It can also annotate papers (ratings, tags, notes, read status, priority),
+download open-access PDFs, add papers to Zotero, show a statistics
+dashboard, send new-paper alerts to email, Telegram, Slack and 14 other
+channels, and browse everything in a full-screen terminal interface
+(\fB\-\-tui\fR).
+.PP
+A search needs at least one source (\fB\-P\fR, \fB\-C\fR, \fB\-J\fR, \fB\-E\fR,
+\fB\-x\fR, \fB\-A\fR, \fB\-s\fR or \fB\-\-custom\-api\fR) and a query, author or
+DOI. Running \fBlixplore\fR with no arguments prints a short usage message; it
+does not open the TUI.
+.PP
+Exports are saved under \fIexports/\fR in the current directory, in one folder
+per format (see \fBEXPORT LOCATIONS\fR).
+
+.SH OPTIONS
+.SS "Source selection"
+.TP
+.BR \-P ", " \-\-pubmed
+Search PubMed (biomedical and life sciences literature).
+.TP
+.BR \-C ", " \-\-crossref
+Search Crossref (scholarly works with DOIs).
+.TP
+.BR \-J ", " \-\-doaj
+Search DOAJ (Directory of Open Access Journals).
+.TP
+.BR \-E ", " \-\-europepmc
+Search Europe PMC (Europe PubMed Central).
+.TP
+.BR \-x ", " \-\-arxiv
+Search arXiv (preprints in physics, mathematics, computer science and more).
+.TP
+.BR \-A ", " \-\-all
+Search all five built-in sources.
+.TP
+.BR \-s " \fICODES\fR, " \-\-sources " \fICODES\fR"
+Choose sources with letter codes: P=PubMed, C=Crossref, J=DOAJ, E=Europe PMC,
+X=arXiv, A=all.
+.br
+Example: \fB\-s PX\fR (PubMed and arXiv), \fB\-s PCE\fR (PubMed, Crossref and Europe PMC)
+.TP
+.BR \-\-custom\-api " \fINAME\fR"
+Search a custom REST API configured in \fI~/.lixplore/apis/NAME.json\fR or
+\fI~/.lixplore/custom_apis.json\fR. Field paths may use dots, list indexes and
+wildcards (\fBrecords\fR, \fBurl[0].value\fR, \fBcreators[*].creator\fR). JSON
+responses only. See \fB\-\-create\-api\-examples\fR.
+.br
+Example: \fB\-\-custom\-api springer \-q "quantum physics"\fR
+
+.SS "Search parameters"
+.TP
+.BR \-q " \fITEXT\fR, " \-\-query " \fITEXT\fR"
+Search query. Boolean operators and grouping are passed to each source:
+.RS
+.IP \(bu 2
+\fBAND\fR \- both terms ("cancer AND treatment")
+.IP \(bu 2
+\fBOR\fR \- either term ("cancer OR tumor")
+.IP \(bu 2
+\fBNOT\fR \- exclude a term ("diabetes NOT type1")
+.IP \(bu 2
+parentheses group terms ("(cancer OR tumor) AND treatment"); double quotes
+search an exact phrase
+.RE
+.IP
+On arXiv, plain words must all match ("neural networks" finds papers with both
+words); a query that already uses fields or operators is sent unchanged.
+.TP
+.BR \-au " \fINAME\fR, " \-\-author " \fINAME\fR"
+Search by author name. On PubMed this uses the \fB[Author]\fR field.
+.br
+Example: \fB\-au "Smith J"\fR
+.TP
+.BR \-DOI " \fIDOI\fR, " \-\-doi " \fIDOI\fR"
+Look up an article by DOI.
+.br
+Example: \fB\-DOI "10.1038/nature12345"\fR
+.TP
+.BR \-m " \fIN\fR, " \-\-max_results " \fIN\fR"
+Maximum results to fetch from each source (default: 10).
+
+.SS "Filtering and processing"
+.TP
+.BR \-d " \fIFROM TO\fR, " \-\-date " \fIFROM TO\fR"
+Keep articles published between two dates (YYYY\-MM\-DD or YYYY). Articles
+carry only a publication year, so the range is compared by year; articles
+without a year are dropped.
+.br
+Example: \fB\-d 2020\-01\-01 2024\-12\-31\fR
+.TP
+.BR \-D " [\fISTRATEGY\fR], " \-\-deduplicate " [\fISTRATEGY\fR]"
+Remove duplicates, mainly when searching several sources. Strategies:
+.RS
+.IP \(bu 2
+\fBauto\fR \- default: DOI, then title similarity, then author overlap
+.IP \(bu 2
+\fBstrict\fR \- title similarity threshold 0.95
+.IP \(bu 2
+\fBloose\fR \- title similarity threshold 0.75
+.IP \(bu 2
+\fBdoi_only\fR \- match by DOI only
+.IP \(bu 2
+\fBtitle_only\fR \- match by title similarity only
+.RE
+.TP
+.BR \-\-dedup\-threshold " \fIFLOAT\fR"
+Title similarity threshold, 0.0\-1.0 (default: 0.85).
+.TP
+.BR \-\-dedup\-keep " \fIWHICH\fR"
+Which duplicate to keep: \fBfirst\fR, \fBmost_complete\fR (default; most
+metadata filled) or \fBprefer_doi\fR.
+.TP
+.B \-\-dedup\-merge
+Merge the metadata of duplicates into one entry instead of dropping them.
+.TP
+.BR \-\-sort " \fIORDER\fR"
+Sort results: \fBrelevant\fR (default, source order), \fBnewest\fR,
+\fBoldest\fR (articles without a year go last), \fBjournal\fR or \fBauthor\fR
+(first author's surname).
+.TP
+.BR \-\-enrich " [\fIAPI\fR...]"
+Fill missing metadata from \fBcrossref\fR, \fBpubmed\fR and/or \fBarxiv\fR
+(default: all). Crossref looks articles up by DOI, or finds a DOI by exact
+title; PubMed and arXiv data is used only when the title found matches the
+article's own. Enrichment makes several requests per article and is slow for
+large result sets.
+.br
+Example: \fB\-\-enrich crossref pubmed\fR
+
+.SS "Display"
+.TP
+.BR \-a ", " \-\-abstract
+Show abstracts after the titles.
+.TP
+.BR \-N " \fIN\fR..., " \-\-number " \fIN\fR..."
+Show all fields of the given result numbers.
+.br
+Example: \fB\-N 1 2 3\fR
+.TP
+.BR \-R " \fIN\fR..., " \-\-review " \fIN\fR..."
+Open articles in separate terminal windows. With a search, reviews its
+results; on its own (\fBlixplore \-R 1 5\fR), reviews the results of the last
+search. Press \fBq\fR or \fBCtrl+C\fR to close a window.
+.TP
+.BR \-p " \fIN\fR, " \-\-page " \fIN\fR"
+Page to show when there are more results than the page size (default: 1).
+.TP
+.BR \-\-page\-size " \fIN\fR"
+Results per page (default: 20).
+.TP
+.B \-\-stat
+Show a statistics dashboard: publications per year, top journals, top
+authors and sources.
+.TP
+.BR \-\-stat\-top " \fIN\fR"
+Number of entries in each ranking (default: 10).
+.TP
+.B \-\-show\-pdf\-links
+Show a clickable link to a free PDF under each result that has one, from PubMed
+Central, arXiv or Unpaywall (see \fBENVIRONMENT\fR for Unpaywall).
+
+.SS "Export and output"
+.TP
+.BR \-X " \fIFORMAT\fR[,\fIFORMAT\fR...], " \-\-export " \fIFORMAT\fR"
+Export to one or more comma-separated formats:
+.RS
+.IP \(bu 2
+\fBcsv\fR \- spreadsheets
+.IP \(bu 2
+\fBxlsx\fR \- Microsoft Excel, formatted
+.IP \(bu 2
+\fBjson\fR \- structured data
+.IP \(bu 2
+\fBbibtex\fR \- LaTeX (.bib)
+.IP \(bu 2
+\fBris\fR \- Zotero, Mendeley, RefWorks
+.IP \(bu 2
+\fBenw\fR \- EndNote tagged format (recommended for EndNote)
+.IP \(bu 2
+\fBendnote\fR \- EndNote XML
+.IP \(bu 2
+\fBxml\fR \- generic XML
+.RE
+.IP
+Example: \fB\-X csv,bibtex,ris\fR
+.TP
+.BR \-o " \fIFILE\fR, " \-\-output " \fIFILE\fR"
+Output file name (default: timestamped). A relative name is placed in the
+format's export folder. With several formats, the extension is replaced per
+format.
+.TP
+.BR \-S " \fISELECTION\fR..., " \-\-select " \fISELECTION\fR..."
+Export only some results: numbers (\fB1 3 5\fR), ranges (\fB1\-10\fR),
+\fBodd\fR, \fBeven\fR, \fBfirst:N\fR or \fBtop:N\fR, \fBlast:N\fR. Patterns can
+be combined.
+.br
+Example: \fB\-S first:15 last:5\fR
+.TP
+.BR \-\-export\-fields " \fIFIELD\fR..."
+Export only these fields: title, authors, abstract, journal, year, doi, url,
+source.
+.TP
+.B \-\-zip
+Also compress each exported file into a .zip.
+.TP
+.BR \-c " \fISTYLE\fR, " \-\-citations " \fISTYLE\fR"
+Write formatted citations: \fBapa\fR, \fBmla\fR, \fBchicago\fR or \fBieee\fR.
+.TP
+.B \-\-download\-pdf
+Download free full-text PDFs into \fI~/Lixplore_PDFs/<source>/\fR. Tries, in
+order: PubMed Central's open-access collection (PubMed and Europe PMC
+articles), arXiv, Unpaywall, then Sci-Hub only if \fB\-\-use\-scihub\fR is given.
+.TP
+.BR \-\-pdf\-numbers " \fIN\fR..."
+Download PDFs only for these result numbers.
+.TP
+.B \-\-use\-scihub
+Use a configured Sci-Hub mirror as the last resort. Respect the copyright law
+that applies to you.
+.TP
+.B \-\-add\-to\-zotero
+Add the results to your Zotero library (see \fB\-\-configure\-zotero\fR).
+.TP
+.BR \-\-zotero\-collection " \fIKEY\fR"
+Zotero collection to add to (see \fB\-\-show\-zotero\-collections\fR).
+.TP
+.B \-\-export\-for\-mendeley
+Write \fI~/lixplore_mendeley_import.ris\fR for import into Mendeley.
+.TP
+.BR \-\-save\-profile " \fINAME\fR"
+Save this command's export settings (format, fields, citation style, sort,
+deduplication) as a profile.
+.TP
+.BR \-\-load\-profile " \fINAME\fR"
+Apply a saved profile. Options given on the command line take precedence.
+.TP
+.BR \-\-template " \fINAME\fR"
+Apply an export template: built-in \fBnature\fR, \fBscience\fR, \fBieee\fR, or
+your own in \fI~/.lixplore/templates/\fR.
+
+.SS "Annotations"
+Annotations are kept in \fI~/.lixplore_annotations.json\fR and keyed by DOI (or
+title), so they follow a paper across searches and sources. \fIN\fR refers to a
+result number of the last search.
+.TP
+.BR \-\-annotate " \fIN\fR"
+Annotate result \fIN\fR; combine with the options below.
+.TP
+.BR \-\-comment " \fITEXT\fR"
+Add a note.
+.TP
+.BR \-\-rating " \fI1\-5\fR"
+Rate the paper.
+.TP
+.BR \-\-tags " \fITAGS\fR"
+Add comma-separated tags.
+.TP
+.BR \-\-read\-status " \fISTATUS\fR"
+\fBunread\fR, \fBreading\fR or \fBread\fR.
+.TP
+.BR \-\-priority " \fILEVEL\fR"
+\fBlow\fR, \fBmedium\fR or \fBhigh\fR.
+.TP
+.BR \-\-show\-annotation " \fIN\fR"
+Show the annotation of result \fIN\fR.
+.TP
+.BR \-\-delete\-annotation " \fIN\fR"
+Delete the annotation of result \fIN\fR.
+.TP
+.B \-\-list\-annotations
+List all annotated papers.
+.TP
+.BR \-\-filter\-annotations " \fIKEY=VALUE\fR[,...]"
+List annotated papers matching all filters. Keys: \fBmin_rating\fR,
+\fBmax_rating\fR, \fBread_status\fR, \fBpriority\fR, \fBtag\fR.
+.br
+Example: \fB\-\-filter\-annotations min_rating=4,priority=high\fR
+.TP
+.BR \-\-search\-annotations " \fIQUERY\fR"
+Search titles, notes and tags.
+.TP
+.BR \-\-export\-annotations " \fIFORMAT\fR"
+Export all annotations as \fBmarkdown\fR, \fBjson\fR or \fBcsv\fR.
+.TP
+.B \-\-annotation\-stats
+Show annotation statistics.
+
+.SS "Interactive modes"
+.TP
+.B \-\-tui
+Open the full-screen terminal interface: search with live preview, rate and
+annotate, browse your library, run alerts, view statistics and export. Needs
+Textual (\fBpip install "lixplore\-cli[tui]"\fR); without it a simpler Rich
+interface is used. See \fBTUI KEYS\fR.
+.TP
+.BR \-i ", " \-\-interactive
+With a search, browse its results in the TUI. On its own, same as \fB\-\-tui\fR.
+.TP
+.B \-\-check\-tui
+Diagnose why the TUI does not start (Textual and Rich versions, terminal).
+.TP
+.BR \-\-shell ", " \-\-wizard
+Deprecated older interactive modes; use \fB\-\-tui\fR.
+
+.SS "Alerts"
+.TP
+.BR \-\-alerts " [\fIMODE\fR]"
+Search for new papers and send a digest to email, Telegram, Discord, Slack
+and other channels. Configured with environment variables or a \fI.env\fR file
+in the current directory; runs on your computer or for free on GitHub
+Actions. Same as the \fBlixplore\-alerts\fR command. \fIMODE\fR:
+.RS
+.IP \fBinit\fR 10
+create a commented \fI.env\fR template
+.IP \fBcheck\fR 10
+show the configuration and which channels are set up
+.IP \fBtest\fR 10
+send a test message to every configured channel
+.IP \fBdry\-run\fR 10
+search and print the digest without sending or recording anything
+.IP \fBrun\fR 10
+search, send, and remember what was sent (default)
+.IP \fBschedule\fR 10
+print a cron or Task Scheduler line for daily runs
+.RE
+
+.SS "Updating"
+.TP
+.BR \-\-update " [\fIMODE\fR]"
+Check PyPI for a newer Lixplore and upgrade it with the tool it was installed
+with. Lixplore never checks for updates by itself. \fIMODE\fR:
+.RS
+.IP \fBinstall\fR 10
+default: show the new version and upgrade after you confirm
+.IP \fBcheck\fR 10
+only report (exit status 2 when an update is available)
+.IP \fByes\fR 10
+upgrade without asking (for scripts)
+.RE
+.IP
+See \fBUPDATING\fR for what each installation method runs.
+.TP
+.B \-\-install\-man
+Install this manual page so \fBman lixplore\fR works, into
+\fI/usr/local/share/man\fR (with sudo if needed) or
+\fI~/.local/share/man\fR. Run it again after updating.
+
+.SS "Utility"
+.TP
+.BR \-H ", " \-\-history
+Show recent searches (last 100).
+.TP
+.B \-\-refresh
+No effect: searches always query the sources. Kept for compatibility.
+.TP
+.B \-\-examples
+Show quick examples and exit.
+.TP
+.B \-\-list\-profiles
+List saved export profiles.
+.TP
+.BR \-\-delete\-profile " \fINAME\fR"
+Delete a saved profile.
+.TP
+.B \-\-list\-templates
+List built-in and user templates.
+.TP
+.B \-\-list\-custom\-apis
+List configured custom APIs.
+.TP
+.B \-\-create\-api\-examples
+Write example custom API configurations (Springer, BASE) to
+\fI~/.lixplore/apis/EXAMPLES.json\fR.
+.TP
+.BR \-\-set\-scihub\-mirror " \fIURL\fR"
+Set the Sci-Hub mirror used by \fB\-\-use\-scihub\fR.
+.TP
+.B \-\-show\-pdf\-dir
+Show the PDF folder and how many PDFs it holds.
+.TP
+.BR \-\-configure\-zotero " \fIAPI_KEY USER_ID\fR"
+Save Zotero API access. Create a key with library and write access at
+https://www.zotero.org/settings/keys; your user ID is shown on that page.
+.TP
+.B \-\-show\-zotero\-collections
+List your Zotero collections and their keys.
+.TP
+.B \-\-version
+Print the version and exit.
+.TP
+.BR \-h ", " \-\-help
+Print help and exit.
+
+.SH UPDATING
+\fBlixplore \-\-update\fR compares the installed version with the latest release
+on PyPI, shows the change log link, and upgrades with the installation's own
+tool, so package managers stay in control of their files:
+.TP
+.B pip
+\fBpython \-m pip install \-\-upgrade lixplore\-cli\fR (with \fB[tui]\fR if
+Textual is installed, \fB\-\-user\fR for user installs), using the Python that
+runs Lixplore.
+.TP
+.B pipx
+\fBpipx upgrade lixplore\-cli\fR
+.TP
+.B Homebrew
+\fBbrew upgrade pryndor/lixplore/lixplore\-cli\fR
+.TP
+.B Arch Linux (AUR)
+\fByay \-S lixplore\-cli\fR or \fBparu \-S lixplore\-cli\fR; without either,
+prints the manual \fBmakepkg\fR steps.
+.TP
+.B Debian/Ubuntu (.deb)
+downloads the .deb attached to the GitHub release and runs
+\fBsudo apt install\fR on it.
+.TP
+.B Source checkout
+prints the \fBgit pull\fR command; nothing is changed.
+.TP
+.B System Python (PEP 668)
+explains how to reinstall with pipx, since pip may not modify it.
+.PP
+Homebrew and AUR packages can appear a little after the PyPI release; run
+the command again later if they are not ready yet.
+
+.SH EXAMPLES
+.TP
+.B Basic search
+.nf
+lixplore \-P \-q "cancer treatment" \-m 10
+.fi
+.TP
+.B Several sources, deduplicated, exported to Excel
+.nf
+lixplore \-A \-q "COVID\-19" \-m 50 \-D \-X xlsx
+.fi
+.TP
+.B Date range, newest first, with abstracts
+.nf
+lixplore \-P \-q "diabetes" \-d 2020\-01\-01 2024\-12\-31 \-\-sort newest \-a
+.fi
+.TP
+.B Boolean query
+.nf
+lixplore \-s PE \-q "(semaglutide OR tirzepatide) AND obesity NOT diabetes" \-m 30
+.fi
+.TP
+.B Export the first ten results to BibTeX and RIS, zipped
+.nf
+lixplore \-P \-q "machine learning" \-m 50 \-S first:10 \-X bibtex,ris \-\-zip
+.fi
+.TP
+.B APA citations
+.nf
+lixplore \-P \-q "climate change" \-m 20 \-c apa
+.fi
+.TP
+.B Review results later
+.nf
+lixplore \-P \-q "paracetamol" \-m 10
+lixplore \-R 1 5 9
+.fi
+.TP
+.B Annotate and find papers again
+.nf
+lixplore \-P \-q "CRISPR" \-m 20
+lixplore \-\-annotate 3 \-\-rating 5 \-\-tags "cite,methods" \-\-comment "Key paper"
+lixplore \-\-filter\-annotations min_rating=4
+lixplore \-\-export\-annotations markdown
+.fi
+.TP
+.B Free PDFs
+.nf
+lixplore \-E \-q "open access malaria" \-m 10 \-\-show\-pdf\-links
+lixplore \-P \-q "malaria vaccine" \-m 20 \-\-download\-pdf \-\-pdf\-numbers 1 3
+.fi
+.TP
+.B Statistics
+.nf
+lixplore \-A \-q "COVID\-19" \-m 200 \-D \-\-stat \-\-stat\-top 20
+.fi
+.TP
+.B Profiles and templates
+.nf
+lixplore \-P \-q "test" \-X bibtex \-\-sort newest \-\-save\-profile mine
+lixplore \-P \-q "new search" \-m 30 \-\-load\-profile mine
+lixplore \-P \-q "genetics" \-m 25 \-\-template nature
+.fi
+.TP
+.B Zotero
+.nf
+lixplore \-\-configure\-zotero YOUR_API_KEY YOUR_USER_ID
+lixplore \-\-show\-zotero\-collections
+lixplore \-P \-q "AI research" \-m 20 \-\-add\-to\-zotero \-\-zotero\-collection 4FCVPNAP
+.fi
+.TP
+.B Full-screen TUI
+.nf
+lixplore \-\-tui
+lixplore \-P \-q "aspirin" \-m 50 \-i
+.fi
+.TP
+.B Alerts
+.nf
+lixplore \-\-alerts init       # create .env, then edit it
+lixplore \-\-alerts test       # check the channels
+lixplore \-\-alerts dry\-run    # preview the digest
+lixplore \-\-alerts schedule   # daily run via cron
+.fi
+.TP
+.B Updating
+.nf
+lixplore \-\-update check      # is there a new version?
+lixplore \-\-update            # upgrade (asks first)
+lixplore \-\-install\-man       # refresh this page afterwards
+.fi
+
+.SH TUI KEYS
+Keys of \fBlixplore \-\-tui\fR; press \fB?\fR inside for this list.
+\fBEsc\fR always goes back.
+.SS "Results"
+.TP
+.B "Up / Down, mouse"
+Move; the preview follows.
+.TP
+.B Enter
+Read the paper full-screen.
+.TP
+.B o
+Open the paper in the browser.
+.TP
+.B "1 \[en] 5"
+Rate.
+.TP
+.B a
+Annotate (rating, status, priority, tags, notes).
+.TP
+.B Space
+Select or unselect.
+.TP
+.B "A / x"
+Select all shown / clear the selection.
+.TP
+.B e
+Export the selected, shown or all papers.
+.TP
+.B f
+Filter the table as you type.
+.TP
+.B s
+Cycle the sort order.
+.TP
+.B /
+New search.
+.SS "Everywhere"
+.TP
+.B Esc
+Back: close a pop-up, clear the filter, leave a text box, or return to the
+previous view.
+.TP
+.B "Ctrl+F, Ctrl+L, Ctrl+N, Ctrl+T"
+Search, Library, Alerts, Stats views (also F1\[en]F4 where the terminal passes them).
+.TP
+.B Ctrl+P
+Command palette (also switches the theme).
+.TP
+.B ?
+Help.
+.TP
+.B q
+Quit.
+.PP
+Without Textual, the Rich fallback interface shows its own keys on screen.
+
+.SH EXPORT LOCATIONS
+Relative to the current directory:
+.TP
+.I exports/csv/
+CSV
+.TP
+.I exports/excel/
+Excel (.xlsx)
+.TP
+.I exports/json/
+JSON
+.TP
+.I exports/bibtex/
+BibTeX (.bib)
+.TP
+.I exports/ris/
+RIS
+.TP
+.I exports/endnote_tagged/
+EndNote tagged (.enw)
+.TP
+.I exports/endnote_xml/
+EndNote XML
+.TP
+.I exports/xml/
+Generic XML
+.TP
+.I exports/citations/
+Formatted citations
+
+.SH FILES
+.TP
+.I ~/.lixplore/config.json
+PubMed email and API key: \fB{"pubmed": {"email": "...", "api_key": "..."}}\fR
+.TP
+.I ~/.lixplore_cache.json
+Results of the last search, used by \fB\-R\fR and the annotation options.
+.TP
+.I ~/.lixplore_cache/
+Cache, pruned of entries older than 7 days at each start.
+.TP
+.I ~/.lixplore_history.json
+Search history (\fB\-H\fR).
+.TP
+.I ~/.lixplore_annotations.json
+Annotations. If it becomes unreadable it is moved aside as
+\fI.lixplore_annotations.json.corrupt\-DATE\fR instead of being overwritten.
+.TP
+.I ~/.lixplore/profiles.json
+Export profiles.
+.TP
+.I ~/.lixplore/templates/
+User export templates.
+.TP
+.IR ~/.lixplore/apis/ ", " ~/.lixplore/custom_apis.json
+Custom API configurations.
+.TP
+.I ~/.lixplore/refman_config.json
+Zotero access.
+.TP
+.I ~/.lixplore/scihub_mirror.txt
+Sci-Hub mirror.
+.TP
+.I ~/.lixplore/tui.json
+TUI settings.
+.TP
+.I ~/Lixplore_PDFs/
+Downloaded PDFs, one folder per source.
+.TP
+.IR ./.env ", " ./.lixplore\-state/seen.json ", " ./reports/
+Alerts configuration, record of papers already sent, and the last digest.
+
+.SH ENVIRONMENT
+.TP
+.BR PUBMED_EMAIL ", " PUBMED_API_KEY
+Contact email and NCBI API key for PubMed, if not set in
+\fI~/.lixplore/config.json\fR. An API key raises PubMed's limit from 3 to 10
+requests per second.
+.TP
+.B UNPAYWALL_EMAIL
+Email address sent to Unpaywall when looking for free PDFs. Without it the
+PubMed email is used; with neither, Unpaywall is skipped.
+.TP
+.BR LIXPLORE_QUERIES ", " LIXPLORE_SOURCES ", " LIXPLORE_MAX_RESULTS ", ..."
+Alerts settings, and channel credentials such as \fBEMAIL_SENDER\fR or
+\fBTELEGRAM_BOT_TOKEN\fR. \fBlixplore \-\-alerts init\fR writes a \fI.env\fR
+file that lists and explains them all.
+
+.SH EXIT STATUS
+.TP
+.B 0
+Success; for \fB\-\-update check\fR, Lixplore is up to date.
+.TP
+.B 1
+Error, for example a failed alert run or update.
+.TP
+.B 2
+\fB\-\-update check\fR: a newer version is available. Also used by the
+argument parser for invalid options.
+
+.SH NOTES
+Each source has its own query syntax and limits; Lixplore passes Boolean
+queries through and adapts them where needed (arXiv words, DOAJ wildcards).
+Use \fB\-D\fR when searching several sources.
+.PP
+Documentation: https://pryndor.github.io/Lixplore_cli/
+
+.SH BUGS
+Report bugs at https://github.com/pryndor/Lixplore_cli/issues
+
+.SH SEE ALSO
+\fBlixplore\-alerts\fR (the same as \fBlixplore \-\-alerts\fR),
+.BR pip (1),
+.BR pipx (1)
+.PP
+https://github.com/pryndor/Lixplore_cli
+
+.SH COPYRIGHT
+Copyright \(co 2024\-2026 Lixplore contributors. MIT License.
