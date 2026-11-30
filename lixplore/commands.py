@@ -399,6 +399,21 @@ For more information, visit: https://github.com/pryndor/Lixplore_cli
              "Example: lixplore --ai setup"
     )
     ai_group.add_argument(
+        "--ai-query", metavar="QUESTION",
+        help="Turn a review question into PICO elements and a Boolean query for each selected "
+             "source (PubMed tags and MeSH, arXiv fields, ...), show them, and search after you "
+             "confirm. Use instead of -q. Example: lixplore -P -E --ai-query \"does metformin "
+             "reduce cancer risk in adults with diabetes?\" -m 50"
+    )
+    ai_group.add_argument(
+        "--ai-screen", metavar="CRITERIA",
+        help="Screen each result's title and abstract against your inclusion/exclusion criteria: "
+             "include, exclude or unsure, with a reason. Saved as annotations (tags ai:include, "
+             "ai:exclude, ai:unsure) and as export columns; -S included|excluded|unsure exports "
+             "one group. Give the criteria as text or @FILE. Example: --ai-screen \"Include: RCTs "
+             "in adults. Exclude: animal studies, reviews\""
+    )
+    ai_group.add_argument(
         "--ai-provider", metavar="NAME",
         help="AI provider for this run instead of the default (anthropic, openai, gemini, mistral, "
              "cohere, azure, openrouter, groq, together, huggingface, ollama, lmstudio, llamacpp, vllm)"
@@ -525,7 +540,7 @@ def sort_results(results, sort_order):
     return sorted_results
 
 
-def parse_selection(selection_args, total_results):
+def parse_selection(selection_args, total_results, results=None):
     """
     Parse selection arguments and return list of article indices.
     
@@ -535,10 +550,12 @@ def parse_selection(selection_args, total_results):
     - Keywords: odd, even
     - First N: first:5, top:5
     - Last N: last:3
+    - AI screening: included, excluded, unsure (after --ai-screen)
     
     Args:
         selection_args: List of selection arguments
         total_results: Total number of results available
+        results: The result list (needed for the AI screening keywords)
     
     Returns:
         List of article numbers (1-based)
@@ -548,8 +565,16 @@ def parse_selection(selection_args, total_results):
     for arg in selection_args:
         arg = str(arg).lower()
         
+        # AI screening groups (set by --ai-screen)
+        if arg in ('included', 'excluded', 'unsure'):
+            decision = {'included': 'include', 'excluded': 'exclude', 'unsure': 'unsure'}[arg]
+            if not results or not any(r.get('ai_screening') for r in results):
+                print(f"Warning: '{arg}' needs --ai-screen in the same command; ignoring it")
+                continue
+            selected.update(i for i, r in enumerate(results, 1) if r.get('ai_screening') == decision)
+
         # Keyword: odd
-        if arg == 'odd':
+        elif arg == 'odd':
             selected.update(range(1, total_results + 1, 2))
         
         # Keyword: even
@@ -1005,12 +1030,93 @@ def _install_man_page():
         print("  lixplore --install-man")
 
 
+def _ai_session(args):
+    """The AI session for this run, or None after printing why there is none."""
+    from lixplore.ai.core import Session
+    from lixplore.ai.providers import AIError, resolve
+    try:
+        provider = resolve(getattr(args, 'ai_provider', None), getattr(args, 'ai_model', None))
+    except AIError as e:
+        print(f"AI: {e}")
+        return None
+    where = "stay on this machine" if provider.info.local else f"are sent to {provider.info.label}"
+    print(f"AI: {provider.label} (titles, abstracts and your question {where})")
+    return Session(provider, dry_run=getattr(args, 'ai_dry_run', False),
+                   use_cache=not getattr(args, 'ai_no_cache', False))
+
+
+def _read_criteria(text):
+    """--ai-screen value: the criteria, or @FILE to read them from a file."""
+    if text.startswith("@"):
+        with open(os.path.expanduser(text[1:]), encoding="utf-8") as f:
+            return f.read().strip()
+    return text
+
+
+def _run_ai_query(args, sources):
+    """--ai-query: build and confirm per-source queries. Returns the plan or None to stop."""
+    import sys
+    from lixplore.ai.providers import AIError
+    from lixplore.ai.review import build_queries, print_queries
+    session = _ai_session(args)
+    if not session:
+        return None
+    try:
+        plan = build_queries(session, args.ai_query, sources)
+    except AIError as e:
+        print(f"AI: {e}")
+        return None
+    if plan is None:  # dry run
+        print("Dry run: no search was made.")
+        return None
+    print_queries(plan)
+    print(session.summary())
+    if sys.stdin.isatty():
+        try:
+            answer = input("\nSearch with these queries? [Y/n] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            answer = "n"
+        if answer not in ("", "y", "yes"):
+            print("Search cancelled. Copy a query above into -q to edit it.")
+            return None
+    return plan
+
+
+def _run_ai_screen(args, results):
+    """--ai-screen: label results include/exclude/unsure and save them as annotations."""
+    from lixplore.ai.providers import AIError
+    from lixplore.ai.review import apply_screening, print_screening, screen
+    try:
+        criteria = _read_criteria(args.ai_screen)
+    except OSError as e:
+        print(f"AI: cannot read the criteria file: {e}")
+        return
+    if not criteria:
+        print("AI: --ai-screen needs criteria text or @FILE")
+        return
+    session = _ai_session(args)
+    if not session:
+        return
+    print(f"Screening {len(results)} article(s)...")
+    try:
+        decisions = screen(session, results, criteria)
+    except AIError as e:
+        print(f"AI: {e}")
+        return
+    if decisions is None:  # dry run
+        print(session.summary())
+        return
+    apply_screening(results, decisions, session.provider.label)
+    print_screening(results, decisions)
+    print(session.summary())
+
+
 def run_main(args):
     """Main handler for CLI options."""
 
     # Handle interactive modes first (only if used standalone, without search)
     # If -i is used WITH search flags, it will be handled later after the search
-    has_search_params = (args.query or args.author or args.doi or
+    has_search_params = (args.query or args.author or args.doi or getattr(args, 'ai_query', None) or
                          any([args.pubmed, args.crossref, args.doaj,
                               args.europepmc, args.arxiv, getattr(args, 'all', False),
                               args.sources]))
@@ -1435,9 +1541,24 @@ def run_main(args):
 
     results = []
     query = None
+    per_source_queries = {}
+
+    #  AI: build one query per source from a review question
+    if getattr(args, 'ai_query', None):
+        if args.query or args.author or args.doi:
+            print("Error: use --ai-query instead of -q/-au/-DOI, not together with them")
+            return
+        query_sources = list(sources_to_search) + (["crossref"] if use_custom_api and "crossref" not in sources_to_search else [])
+        plan = _run_ai_query(args, query_sources)
+        if not plan:
+            return
+        per_source_queries = plan["queries"]
+        query = args.ai_query
 
     #  Build query based on search type
-    if args.query:
+    if per_source_queries:
+        print(f"Searching for review question: {query}")
+    elif args.query:
         query = args.query
         print(f"Searching for query: {query}")
     elif args.author:
@@ -1479,7 +1600,7 @@ def run_main(args):
         print(f"  Searching {source_names[src]}...")
         src_results = dispatcher.search(
             source=src,
-            query=query,
+            query=per_source_queries.get(src, query),
             limit=args.max_results,
         )
         results.extend(src_results)
@@ -1487,7 +1608,7 @@ def run_main(args):
     #  Execute search on custom API if selected
     if use_custom_api:
         print(f"  Searching {custom_api_name} (custom API)...")
-        custom_results = custom_apis.call_custom_api(custom_api_name, query, args.max_results)
+        custom_results = custom_apis.call_custom_api(custom_api_name, per_source_queries.get("crossref", query), args.max_results)
         results.extend(custom_results)
 
     if (len(sources_to_search) > 1) or (len(sources_to_search) > 0 and use_custom_api):
@@ -1520,6 +1641,10 @@ def run_main(args):
         results = sort_results(results, args.sort)
         print(f"Results sorted by: {args.sort}")
 
+    #  AI screening of titles/abstracts (before export, so -S included works)
+    if getattr(args, 'ai_screen', None) and results:
+        _run_ai_screen(args, results)
+
     #  Export to file format if requested
     if args.export and results:
         # Check if multiple formats specified (comma-separated)
@@ -1536,7 +1661,7 @@ def run_main(args):
         # Filter results if specific articles selected
         if args.select:
             # Parse selection arguments (supports: numbers, ranges, keywords)
-            selected_numbers = parse_selection(args.select, len(results))
+            selected_numbers = parse_selection(args.select, len(results), results)
 
             if selected_numbers:
                 selected_results = [results[num - 1] for num in selected_numbers]

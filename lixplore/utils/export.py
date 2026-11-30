@@ -139,6 +139,17 @@ def _authors(result: Dict) -> List[str]:
     return [_one_line(a) for a in (result.get('authors') or []) if _one_line(a)]
 
 
+# Columns added by the AI features (lixplore --ai-*), exported when present
+AI_FIELDS = ["ai_screening", "ai_reason", "ai_criterion", "ai_tldr"]
+AI_HEADERS = {"ai_screening": "AI screening", "ai_reason": "AI reason",
+              "ai_criterion": "AI criterion", "ai_tldr": "AI TL;DR"}
+
+
+def ai_columns(results: List[Dict]) -> List[str]:
+    """AI fields that at least one result carries, in a fixed order."""
+    return [f for f in AI_FIELDS if any(r.get(f) for r in results)]
+
+
 def filter_fields(results: List[Dict], fields: List[str] = None) -> List[Dict]:
     """
     Filter article dictionaries to only include specified fields.
@@ -154,7 +165,7 @@ def filter_fields(results: List[Dict], fields: List[str] = None) -> List[Dict]:
         return results
 
     # Available fields in articles
-    available_fields = ['title', 'authors', 'abstract', 'journal', 'year', 'doi', 'url', 'source']
+    available_fields = ['title', 'authors', 'abstract', 'journal', 'year', 'doi', 'url', 'source'] + AI_FIELDS
 
     # Validate field names
     invalid_fields = [f for f in fields if f not in available_fields]
@@ -205,9 +216,9 @@ def export_to_csv(results: List[Dict], filename: str = None, fields: List[str] =
 
     # Define CSV columns (use filtered fields if specified, otherwise all)
     if fields:
-        fieldnames = [f for f in fields if f in ['title', 'authors', 'abstract', 'journal', 'year', 'doi', 'url', 'source']]
+        fieldnames = [f for f in fields if f in ['title', 'authors', 'abstract', 'journal', 'year', 'doi', 'url', 'source'] + AI_FIELDS]
     else:
-        fieldnames = ["title", "authors", "abstract", "journal", "year", "doi", "url", "source"]
+        fieldnames = ["title", "authors", "abstract", "journal", "year", "doi", "url", "source"] + ai_columns(results)
 
     with open(filename, 'w', newline='', encoding='utf-8') as csvfile:
         writer = csv.DictWriter(csvfile, fieldnames=fieldnames, extrasaction='ignore')
@@ -437,6 +448,8 @@ def export_to_xlsx(results: List[Dict], filename: str = None, fields: List[str] 
     
     # Define headers
     headers = ["#", "Title", "Authors", "Journal", "Year", "DOI", "URL", "Source", "Abstract"]
+    extra = ai_columns(results)
+    headers += [AI_HEADERS[f] for f in extra]
     
     # Style for header row
     header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
@@ -465,9 +478,11 @@ def export_to_xlsx(results: List[Dict], filename: str = None, fields: List[str] 
         ws.cell(row=row_idx, column=7, value=result.get('url', ''))
         ws.cell(row=row_idx, column=8, value=result.get('source', ''))
         ws.cell(row=row_idx, column=9, value=result.get('abstract', ''))
+        for offset, field in enumerate(extra, start=10):
+            ws.cell(row=row_idx, column=offset, value=result.get(field, ''))
     
     # Adjust column widths
-    column_widths = [5, 50, 30, 30, 8, 25, 40, 12, 80]
+    column_widths = [5, 50, 30, 30, 8, 25, 40, 12, 80] + [40] * len(extra)
     for col_idx, width in enumerate(column_widths, start=1):
         ws.column_dimensions[chr(64 + col_idx)].width = width
     
