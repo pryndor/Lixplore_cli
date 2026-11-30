@@ -414,6 +414,28 @@ For more information, visit: https://github.com/pryndor/Lixplore_cli
              "in adults. Exclude: animal studies, reviews\""
     )
     ai_group.add_argument(
+        "--ai-rank", nargs="?", const="", metavar="QUESTION",
+        help="Re-order results by AI-rated relevance (0-100) to QUESTION, or to the --ai-query / "
+             "-q text when QUESTION is left out. Example: -q \"statins dementia\" --ai-rank"
+    )
+    ai_group.add_argument(
+        "--ai-tldr", action="store_true",
+        help="Add a one-sentence AI summary per article (shown after the results and exported "
+             "as the ai_tldr column)"
+    )
+    ai_group.add_argument(
+        "--ai-summary", nargs="?", const="", metavar="QUESTION",
+        help="Write an evidence summary of the results (themes, agreement, conflicts, gaps) "
+             "citing article numbers; uses only the articles screened in (include/unsure) after "
+             "--ai-screen. Saved to exports/ai/. Optional QUESTION focuses it"
+    )
+    ai_group.add_argument(
+        "--ai-ask", metavar="QUESTION",
+        help="Answer a question from the fetched abstracts only, citing article numbers; says so "
+             "when the abstracts do not answer it. Saved to exports/ai/. Example: --ai-ask "
+             "\"which studies report adverse events?\""
+    )
+    ai_group.add_argument(
         "--ai-provider", metavar="NAME",
         help="AI provider for this run instead of the default (anthropic, openai, gemini, mistral, "
              "cohere, azure, openrouter, groq, together, huggingface, ollama, lmstudio, llamacpp, vllm)"
@@ -1031,9 +1053,11 @@ def _install_man_page():
 
 
 def _ai_session(args):
-    """The AI session for this run, or None after printing why there is none."""
+    """The AI session for this run (one per command), or None after printing why there is none."""
     from lixplore.ai.core import Session
     from lixplore.ai.providers import AIError, resolve
+    if getattr(args, '_ai_session', None):
+        return args._ai_session
     try:
         provider = resolve(getattr(args, 'ai_provider', None), getattr(args, 'ai_model', None))
     except AIError as e:
@@ -1041,8 +1065,9 @@ def _ai_session(args):
         return None
     where = "stay on this machine" if provider.info.local else f"are sent to {provider.info.label}"
     print(f"AI: {provider.label} (titles, abstracts and your question {where})")
-    return Session(provider, dry_run=getattr(args, 'ai_dry_run', False),
-                   use_cache=not getattr(args, 'ai_no_cache', False))
+    args._ai_session = Session(provider, dry_run=getattr(args, 'ai_dry_run', False),
+                               use_cache=not getattr(args, 'ai_no_cache', False))
+    return args._ai_session
 
 
 def _read_criteria(text):
@@ -1104,11 +1129,79 @@ def _run_ai_screen(args, results):
         print(f"AI: {e}")
         return
     if decisions is None:  # dry run
-        print(session.summary())
         return
     apply_screening(results, decisions, session.provider.label)
     print_screening(results, decisions)
-    print(session.summary())
+
+
+def _run_ai_rank(args, results, query):
+    """--ai-rank: return the results re-ordered by AI-rated relevance."""
+    from lixplore.ai.providers import AIError
+    from lixplore.ai.review import rank
+    question = args.ai_rank or getattr(args, 'ai_query', None) or query
+    if not question:
+        print("AI: --ai-rank needs a question (or -q / --ai-query)")
+        return results
+    session = _ai_session(args)
+    if not session:
+        return results
+    print(f"Ranking {len(results)} article(s) by relevance to: {question}")
+    try:
+        order = rank(session, results, question)
+    except AIError as e:
+        print(f"AI: {e}")
+        return results
+    if order is None:
+        return results
+    ranked = [results[n - 1] for n in order]
+    print("Results ordered by AI relevance score (shown as [score] below):")
+    for i, a in enumerate(ranked[:10], 1):
+        score = a.get('ai_score')
+        print(f"  {i:>3}. [{score if score is not None else '-':>3}] {(a.get('title') or '')[:70]}")
+    return ranked
+
+
+def _run_ai_tldr(args, results):
+    from lixplore.ai.providers import AIError
+    from lixplore.ai.review import print_tldrs, tldr
+    session = _ai_session(args)
+    if not session:
+        return
+    print(f"Writing TL;DRs for {len(results)} article(s)...")
+    try:
+        done = tldr(session, results)
+    except AIError as e:
+        print(f"AI: {e}")
+        return
+    if done is not None:
+        print_tldrs(results)
+
+
+def _run_ai_report(args, results, kind, question):
+    """--ai-summary / --ai-ask: free-text answers citing article numbers."""
+    from lixplore.ai.providers import AIError
+    from lixplore.ai.review import ask, evidence_summary, show_report
+    numbers = None
+    if kind == "summary" and any(r.get('ai_screening') for r in results):
+        # Summarise only what screening kept, under the numbers of the full list
+        numbers = [i for i, r in enumerate(results, 1) if r.get('ai_screening') in ('include', 'unsure')]
+        print(f"\nSummarising the {len(numbers)} article(s) screened in (include/unsure)...")
+        if not numbers:
+            print("AI: no articles were screened in; nothing to summarise")
+            return
+    elif kind == "answer" and not question:
+        return
+    session = _ai_session(args)
+    if not session:
+        return
+    try:
+        text = (evidence_summary(session, results, question, numbers) if kind == "summary"
+                else ask(session, results, question))
+    except AIError as e:
+        print(f"AI: {e}")
+        return
+    if text is not None:
+        show_report(kind, question, text, session.provider.label, results)
 
 
 def run_main(args):
@@ -1641,9 +1734,16 @@ def run_main(args):
         results = sort_results(results, args.sort)
         print(f"Results sorted by: {args.sort}")
 
+    #  AI ranking first, so the numbers in screening and TL;DR output match the final list
+    if getattr(args, 'ai_rank', None) is not None and results:
+        results = _run_ai_rank(args, results, query)
+
     #  AI screening of titles/abstracts (before export, so -S included works)
     if getattr(args, 'ai_screen', None) and results:
         _run_ai_screen(args, results)
+
+    if getattr(args, 'ai_tldr', False) and results:
+        _run_ai_tldr(args, results)
 
     #  Export to file format if requested
     if args.export and results:
@@ -1718,6 +1818,15 @@ def run_main(args):
         if use_custom_api:
             all_sources.append(f"custom:{custom_api_name}")
         dispatcher.save_results(results, query=query, sources=all_sources)
+
+        #  AI evidence summary and questions, printed after the result list
+        if getattr(args, 'ai_summary', None) is not None:
+            _run_ai_report(args, results, "summary", args.ai_summary or query)
+        if getattr(args, 'ai_ask', None):
+            _run_ai_report(args, results, "answer", args.ai_ask)
+
+    if getattr(args, '_ai_session', None):
+        print(f"\n{args._ai_session.summary()}")
 
         # Save to search history
         dispatcher.save_to_history(query=query, sources=all_sources, result_count=len(results))

@@ -181,3 +181,195 @@ def print_screening(articles: List[Dict], decisions: Dict[int, Dict]) -> None:
             print(f"        {d['reason']}" + (f" [{d['criterion']}]" if d["criterion"] else ""))
     print(f"Saved as annotations (tags ai:include / ai:exclude / ai:unsure); change any with "
           f"--annotate N --tags. Export one group with -S included|excluded|unsure.\n({AI_NOTE})")
+
+
+# ----- Phase 3: TL;DR, evidence summary, questions, ranking -------------------------------
+
+SUMMARY_SYSTEM = (
+    "You write evidence summaries for literature reviews. Use only the articles given; never "
+    "add facts, studies or numbers that are not in them. Cite articles by their number in "
+    "square brackets, e.g. [3] or [2, 5]."
+)
+ASK_SYSTEM = (
+    "You answer questions using only the article titles and abstracts given. Cite the "
+    "articles you rely on by number in square brackets, e.g. [4]. If the abstracts do not "
+    "answer the question, say so plainly instead of answering from general knowledge."
+)
+RANK_SYSTEM = (
+    "You rate how relevant articles are to a literature review question, from the title and "
+    "abstract only. You answer with one JSON object and nothing else."
+)
+TLDR_SYSTEM = (
+    "You write one-sentence plain-language summaries (TL;DR) of research articles from their "
+    "title and abstract only. You answer with one JSON object and nothing else."
+)
+LIST_BATCH = 20
+
+
+def _numbered(articles: List[Dict], numbers: List[int]) -> str:
+    return "\n\n".join(_article_block(n, articles[n - 1]) for n in numbers)
+
+
+def clean_citations(text: str, valid: set) -> (str, int):
+    """Drop [n] citations to articles that were not given. Returns (text, how many dropped)."""
+    import re
+    dropped = 0
+
+    def fix(match):
+        nonlocal dropped
+        kept = []
+        for part in re.split(r"\s*,\s*", match.group(1)):
+            bounds = [int(x) for x in re.split(r"\s*[-–]\s*", part) if x.isdigit()]
+            if bounds and all(b in valid for b in bounds):
+                kept.append(part)
+            else:
+                dropped += 1
+        return f"[{', '.join(kept)}]" if kept else ""
+
+    text = re.sub(r"\[(\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*)\]", fix, text)
+    if dropped:  # close the gap a removed citation left
+        text = re.sub(r"(?<=\S) {2,}(?=\S)", " ", text)
+        text = re.sub(r"(?<=\S) +([.,;:])", r"\1", text)
+    return text, dropped
+
+
+def _per_article_json(session: Session, system: str, articles: List[Dict], task: str,
+                      shape: str, key: str) -> Optional[Dict[int, Dict]]:
+    """Ask about articles in batches; returns {number: item} for numbers that were sent."""
+    out: Dict[int, Dict] = {}
+    numbers = list(range(1, len(articles) + 1))
+    batches = [numbers[i:i + LIST_BATCH] for i in range(0, len(numbers), LIST_BATCH)]
+    for batch in batches:
+        prompt = (f"{task}\n\nArticles:\n{_numbered(articles, batch)}\n\n"
+                  f"Answer for every article number above with JSON of this shape:\n{shape}")
+        data = session.ask_json(system, prompt, max_tokens=8000)
+        if data is None:
+            if len(batches) > 1:
+                print(f"(and {len(batches) - 1} more request(s) like this one)")
+            return None
+        items = data.get(key) if isinstance(data, dict) else data
+        if not isinstance(items, list):
+            raise AIError(f"The model's answer had no '{key}' list.")
+        for item in items:
+            try:
+                n = int(item.get("n"))
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if n in batch:
+                out[n] = item
+    return out
+
+
+def tldr(session: Session, articles: List[Dict]) -> Optional[int]:
+    """One-line summary per article, stored as article['ai_tldr']. Returns how many were written."""
+    items = _per_article_json(
+        session, TLDR_SYSTEM, articles,
+        "Write a one-sentence TL;DR (at most 30 words) for each article: what was studied, how, "
+        "and the main finding. Write \"not enough information\" when there is no abstract.",
+        '{"tldrs": [{"n": 1, "tldr": "..."}]}', "tldrs")
+    if items is None:
+        return None
+    for n, item in items.items():
+        text = str(item.get("tldr") or "").strip()
+        if text:
+            articles[n - 1]["ai_tldr"] = text
+    return sum(1 for a in articles if a.get("ai_tldr"))
+
+
+def print_tldrs(articles: List[Dict]) -> None:
+    print("\nAI TL;DR")
+    for n, a in enumerate(articles, 1):
+        if a.get("ai_tldr"):
+            print(f"  [{n:>3}] {a['ai_tldr']}")
+    print(f"({AI_NOTE})")
+
+
+def rank(session: Session, articles: List[Dict], question: str) -> Optional[List[int]]:
+    """Score relevance 0-100 and return the article numbers best first (unscored last)."""
+    items = _per_article_json(
+        session, RANK_SYSTEM, articles,
+        f"Review question: {question}\n\nRate each article's relevance to the question from 0 "
+        "(unrelated) to 100 (directly answers it), with a few words on why.",
+        '{"scores": [{"n": 1, "score": 80, "why": "..."}]}', "scores")
+    if items is None:
+        return None
+    scores = {}
+    for n, item in items.items():
+        try:
+            scores[n] = max(0, min(100, int(float(item.get("score")))))
+        except (TypeError, ValueError):
+            continue
+        articles[n - 1]["ai_score"] = scores[n]
+        articles[n - 1]["ai_why"] = str(item.get("why") or "").strip()
+    return sorted(range(1, len(articles) + 1), key=lambda n: (-scores.get(n, -1), n))
+
+
+def _write_report(kind: str, question: str, body: str, label: str, articles: List[Dict],
+                  cited_only: bool = True) -> str:
+    """Save a Markdown report with the answer and the numbered article list it cites."""
+    import os
+    import re
+    from datetime import datetime
+    from lixplore.utils.export import DEFAULT_EXPORT_DIR
+    folder = os.path.join(DEFAULT_EXPORT_DIR, "ai")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{kind}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md")
+    cited = set()
+    for group in re.findall(r"\[([\d,\s\-–]+)\]", body):
+        for part in re.split(r"\s*,\s*", group):
+            bounds = [int(x) for x in re.split(r"\s*[-–]\s*", part) if x.strip().isdigit()]
+            if len(bounds) == 2:
+                cited.update(range(bounds[0], bounds[1] + 1))
+            else:
+                cited.update(bounds)
+    lines = [f"# {kind.capitalize()}", ""]
+    if question:
+        lines += [f"**Question:** {question}", ""]
+    lines += [body.strip(), "", "## Articles", ""]
+    for n, a in enumerate(articles, 1):
+        if cited_only and n not in cited:
+            continue
+        ref = a.get("doi") and f"https://doi.org/{a['doi']}" or a.get("url") or ""
+        lines.append(f"[{n}] {a.get('title') or '(no title)'} ({a.get('year') or 'n.d.'}). "
+                     f"{a.get('journal') or ''} {ref}".rstrip())
+    lines += ["", f"_{AI_NOTE} Model: {label}._", ""]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    return path
+
+
+def _free_text(session: Session, system: str, task: str, articles: List[Dict],
+               numbers: Optional[List[int]] = None) -> Optional[str]:
+    numbers = numbers or list(range(1, len(articles) + 1))
+    prompt = f"{task}\n\nArticles:\n{_numbered(articles, numbers)}"
+    result = session.ask(system, prompt, max_tokens=16000)
+    if result is None:
+        return None
+    text, dropped = clean_citations(result.text, set(numbers))
+    if dropped:
+        print(f"  Removed {dropped} citation(s) to articles that were not in the list.")
+    return text.strip()
+
+
+def evidence_summary(session: Session, articles: List[Dict], question: str,
+                     numbers: Optional[List[int]] = None) -> Optional[str]:
+    focus = f"Review question: {question}\n\n" if question else ""
+    task = (f"{focus}Write an evidence summary of these articles in Markdown with these "
+            "sections: Main themes; Where the studies agree; Conflicts or mixed results; "
+            "Gaps and limitations. Cite every statement with article numbers. Keep it under "
+            "500 words.")
+    return _free_text(session, SUMMARY_SYSTEM, task, articles, numbers)
+
+
+def ask(session: Session, articles: List[Dict], question: str) -> Optional[str]:
+    task = (f"Question: {question}\n\nAnswer in a short paragraph or a few bullet points, "
+            "citing article numbers. If the abstracts do not answer it, say which information "
+            "is missing.")
+    return _free_text(session, ASK_SYSTEM, task, articles)
+
+
+def show_report(kind: str, question: str, text: str, label: str, articles: List[Dict]) -> None:
+    print(f"\n===== AI {kind} =====")
+    print(text)
+    path = _write_report(kind, question, text, label, articles)
+    print(f"({AI_NOTE})\nSaved to: {path}")
