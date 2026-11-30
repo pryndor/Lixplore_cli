@@ -530,6 +530,14 @@ lixplore -P -q "diabetes NOT type1" -m 10
 lixplore -P -q "(cancer OR tumor) AND treatment" -m 20
 ```
 
+On arXiv, plain words must all match (`neural networks` means both words); queries with fields or operators are sent unchanged.
+
+#### Date Filter
+```bash
+# Keep articles published between two dates (filters by publication year)
+lixplore -P -q "diabetes" -d 2020-01-01 2024-12-31 -m 15
+```
+
 #### Export Formats
 ```bash
 -X csv      # CSV format
@@ -560,7 +568,7 @@ lixplore -P -q "science" -m 50 -S 1 3 5-10 odd -X csv
 #### Sorting
 ```bash
 --sort newest   # Latest publications first
---sort oldest   # Earliest publications first
+--sort oldest   # Earliest publications first (articles without a year go last)
 --sort journal  # Alphabetical by journal
 --sort author   # Alphabetical by author
 ```
