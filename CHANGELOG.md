@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-11-30
+
 ### Added
 - `lixplore --update` checks PyPI for a new release and upgrades with the tool Lixplore was
   installed with (pip, pipx, Homebrew, AUR or .deb), after asking. `--update check` only reports
