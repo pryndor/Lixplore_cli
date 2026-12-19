@@ -1,0 +1,48 @@
+.TH LIXPLORE-BOT 1 "December 2026" "lixplore-cli 1.3.0" "User Commands"
+.SH NAME
+lixplore-bot \- Telegram bot that searches, exports and annotates papers
+.SH SYNOPSIS
+.B lixplore-bot
+[\fB\-\-env\-file\fR \fIFILE\fR] [\fBrun\fR|\fBonce\fR|\fBsetup\fR|\fBcheck\fR|\fBservice\fR]
+.SH DESCRIPTION
+Answers slash commands sent to your Telegram bot, such as
+\fB/search\fR, \fB/abstract\fR, \fB/export\fR, \fB/cite\fR, \fB/getpdf\fR,
+\fB/rate\fR and \fB/subscribe\fR, with the same code as \fBlixplore\fR.
+It only answers the chats listed in \fBTELEGRAM_ALLOWED_CHAT_IDS\fR.
+\fBlixplore \-\-bot\fR is the same command; \fBlixplore\fR(1) lists every
+bot command under BOT COMMANDS.
+.SH COMMANDS
+.TP
+.B run
+Answer messages until interrupted (default).
+.TP
+.B once
+Answer the waiting messages and exit (used by GitHub Actions).
+.TP
+.B setup
+Check the token, register the command menu and send a hello.
+.TP
+.B check
+Show the configuration; the token is masked.
+.TP
+.B service
+Print a systemd unit, cron line or Windows task that starts the bot at login.
+.SH OPTIONS
+.TP
+.BI \-\-env\-file " FILE"
+Read variables from \fIFILE\fR (default \fI.env\fR).
+.SH ENVIRONMENT
+.TP
+.B TELEGRAM_BOT_TOKEN
+Token from @BotFather.
+.TP
+.B TELEGRAM_ALLOWED_CHAT_IDS
+Chats the bot answers, separated by commas (default \fBTELEGRAM_CHAT_ID\fR).
+Send \fB/myid\fR to the bot to learn a chat's ID.
+.TP
+.BR LIXPLORE_BOT_SOURCES ", " LIXPLORE_BOT_MAX_RESULTS ", " LIXPLORE_BOT_PAGE_SIZE ", " LIXPLORE_BOT_DEDUPE ", " LIXPLORE_BOT_STATE_DIR ", " LIXPLORE_BOT_LISTEN_MINUTES
+Default sources, results per source, page size, deduplication, state folder
+and how long \fBonce\fR keeps answering.
+.SH SEE ALSO
+.BR lixplore (1),
+.BR lixplore-alerts (1)
