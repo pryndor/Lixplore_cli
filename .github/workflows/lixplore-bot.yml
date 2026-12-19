@@ -1,0 +1,182 @@
+name: Lixplore Bot
+
+# Telegram bot: answers /search, /export, /cite, /screen ... from your chat.
+# Off until you set the repository Variable LIXPLORE_BOT_ENABLED=true.
+# Configure everything under Settings -> Secrets and variables -> Actions.
+# Setup guide: docs/guide/telegram-bot.md
+#
+# Replies take minutes: GitHub checks for messages every LIXPLORE_BOT_POLL_MINUTES
+# (15, 30 or 60; default 15), often a little late. For instant replies run
+# `lixplore --bot run` on a computer that stays on. A check with no waiting
+# messages stops after a few seconds, but GitHub bills each run as 1 minute:
+# free on public repositories; on private ones use 60 (about 720 min/month).
+
+on:
+  schedule:
+    # Three schedules so the interval is a Variable, not a file edit; the job
+    # runs only for the one LIXPLORE_BOT_POLL_MINUTES selects (skipped = not billed)
+    - cron: '*/15 * * * *'
+    - cron: '5,35 * * * *'
+    - cron: '50 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'once = answer waiting messages | setup = register the command menu and say hello | check = show settings'
+        required: true
+        default: 'once'
+        type: choice
+        options:
+          - once
+          - setup
+          - check
+
+permissions:
+  contents: write   # save chats, annotations and /subscribe searches to the lixplore-bot-state branch
+  actions: write    # keep the schedule from being auto-disabled after 60 idle days
+
+concurrency:
+  group: lixplore-bot
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.LIXPLORE_BOT_ENABLED == 'true' &&
+       github.event.schedule == (vars.LIXPLORE_BOT_POLL_MINUTES == '60' && '50 * * * *' ||
+                                 vars.LIXPLORE_BOT_POLL_MINUTES == '30' && '5,35 * * * *' ||
+                                 '*/15 * * * *'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: '1'
+      MODE: ${{ github.event.inputs.mode || 'once' }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      LIXPLORE_BOT_LISTEN_MINUTES: ${{ vars.LIXPLORE_BOT_LISTEN_MINUTES || '0' }}
+
+    steps:
+      - name: Any messages waiting?
+        id: pending
+        # Costs no install: skip everything when nobody wrote and the bot need not listen
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "::error::Add the TELEGRAM_BOT_TOKEN secret (from @BotFather) first."
+            exit 1
+          fi
+          if [ "$MODE" != "once" ] || [ "$LIXPLORE_BOT_LISTEN_MINUTES" != "0" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          COUNT=$(curl -s --max-time 20 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?limit=1&timeout=0" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d.get("result") or []) if d.get("ok") else "error")' \
+            || echo error)
+          echo "Waiting messages: $COUNT"
+          if [ "$COUNT" = "0" ]; then echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Checkout
+        if: steps.pending.outputs.go == 'true'
+        uses: actions/checkout@v7
+
+      - name: Restore bot state and alert history
+        if: steps.pending.outputs.go == 'true'
+        run: |
+          mkdir -p .lixplore-state/bot
+          # Alert history (read only here): lets /digest show only papers not sent yet
+          if git fetch --depth=1 origin lixplore-state 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C .lixplore-state
+          fi
+          if git fetch --depth=1 origin lixplore-bot-state 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C .lixplore-state/bot
+            echo "Bot state restored"
+          else
+            echo "No bot state yet; this run will create the lixplore-bot-state branch"
+          fi
+
+      - name: Set up Python
+        if: steps.pending.outputs.go == 'true'
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Lixplore
+        if: steps.pending.outputs.go == 'true'
+        run: pip install ".[ai]"
+
+      - name: Run bot
+        if: steps.pending.outputs.go == 'true'
+        env:
+          # Who may use the bot (comma-separated chat or user IDs); defaults to TELEGRAM_CHAT_ID
+          TELEGRAM_ALLOWED_CHAT_IDS: ${{ vars.TELEGRAM_ALLOWED_CHAT_IDS || secrets.TELEGRAM_ALLOWED_CHAT_IDS }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+          # Bot settings (Variables)
+          LIXPLORE_BOT_SOURCES: ${{ vars.LIXPLORE_BOT_SOURCES || secrets.LIXPLORE_BOT_SOURCES }}
+          LIXPLORE_BOT_MAX_RESULTS: ${{ vars.LIXPLORE_BOT_MAX_RESULTS || secrets.LIXPLORE_BOT_MAX_RESULTS }}
+          LIXPLORE_BOT_PAGE_SIZE: ${{ vars.LIXPLORE_BOT_PAGE_SIZE || secrets.LIXPLORE_BOT_PAGE_SIZE }}
+          LIXPLORE_BOT_DEDUPE: ${{ vars.LIXPLORE_BOT_DEDUPE || secrets.LIXPLORE_BOT_DEDUPE }}
+
+          # Kept in the lixplore-bot-state branch between runs
+          LIXPLORE_BOT_STATE_DIR: .lixplore-state/bot
+          LIXPLORE_ANNOTATIONS_FILE: .lixplore-state/bot/annotations.json
+          LIXPLORE_HISTORY_FILE: .lixplore-state/bot/history.json
+
+          # Alerts (for /alerts, /subscribe, /digest)
+          LIXPLORE_QUERIES: ${{ vars.LIXPLORE_QUERIES || secrets.LIXPLORE_QUERIES }}
+          LIXPLORE_SOURCES: ${{ vars.LIXPLORE_SOURCES || secrets.LIXPLORE_SOURCES }}
+          LIXPLORE_MAX_RESULTS: ${{ vars.LIXPLORE_MAX_RESULTS || secrets.LIXPLORE_MAX_RESULTS }}
+          LIXPLORE_LOOKBACK_DAYS: ${{ vars.LIXPLORE_LOOKBACK_DAYS || secrets.LIXPLORE_LOOKBACK_DAYS }}
+          LIXPLORE_SEND_DAYS: ${{ vars.LIXPLORE_SEND_DAYS || 'daily' }}
+          LIXPLORE_DEDUPE: ${{ vars.LIXPLORE_DEDUPE || secrets.LIXPLORE_DEDUPE }}
+
+          # AI (optional): one key is enough; LIXPLORE_AI_PROVIDER/MODEL pick among several
+          LIXPLORE_AI_PROVIDER: ${{ vars.LIXPLORE_AI_PROVIDER || secrets.LIXPLORE_AI_PROVIDER }}
+          LIXPLORE_AI_MODEL: ${{ vars.LIXPLORE_AI_MODEL || secrets.LIXPLORE_AI_MODEL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+          AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT || secrets.AZURE_OPENAI_ENDPOINT }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL || secrets.OPENAI_BASE_URL }}
+
+          # Zotero (optional, for /zotero)
+          ZOTERO_API_KEY: ${{ secrets.ZOTERO_API_KEY }}
+          ZOTERO_USER_ID: ${{ vars.ZOTERO_USER_ID || secrets.ZOTERO_USER_ID }}
+          ZOTERO_LIBRARY_TYPE: ${{ vars.ZOTERO_LIBRARY_TYPE || secrets.ZOTERO_LIBRARY_TYPE }}
+
+          # PubMed and Unpaywall (optional)
+          PUBMED_EMAIL: ${{ secrets.PUBMED_EMAIL }}
+          PUBMED_API_KEY: ${{ secrets.PUBMED_API_KEY }}
+          UNPAYWALL_EMAIL: ${{ secrets.UNPAYWALL_EMAIL }}
+        run: lixplore-bot "$MODE"
+
+      - name: Save bot state
+        # Also after a failed run: annotations and /subscribe changes must not be lost
+        if: always() && steps.pending.outputs.go == 'true' && env.MODE == 'once'
+        run: |
+          [ -d .lixplore-state/bot ] || exit 0
+          cd .lixplore-state/bot
+          rm -f ./*.tmp sessions/*.tmp
+          git init -q
+          git checkout -q -b lixplore-bot-state
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing to save"; exit 0; fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Update bot state $(date -u +%F)"
+          # One-commit branch, replaced each run, so it never grows
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" lixplore-bot-state
+          echo "Bot state saved to the lixplore-bot-state branch"
+
+      - name: Keep schedule enabled
+        # GitHub disables scheduled workflows after 60 days without repository activity
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/lixplore-bot.yml/enable" --silent

@@ -60,6 +60,11 @@ jobs:
           else
             echo "No history yet; first run will create the lixplore-state branch"
           fi
+          # Searches added in Telegram with /subscribe (Lixplore Bot workflow)
+          if git fetch --depth=1 origin lixplore-bot-state 2>/dev/null; then
+            mkdir -p .lixplore-state/bot
+            git archive FETCH_HEAD subscriptions.json 2>/dev/null | tar -x -C .lixplore-state/bot || true
+          fi
 
       - name: Check schedule
         id: gate
@@ -171,6 +176,7 @@ jobs:
         if: steps.gate.outputs.send == 'true' && (github.event.inputs.mode || 'run') == 'run' && !github.event.inputs.queries
         run: |
           date -u +%F > .lixplore-state/last_run
+          rm -rf .lixplore-state/bot   # belongs to the lixplore-bot-state branch
           cd .lixplore-state
           git init -q
           git checkout -q -b lixplore-state
