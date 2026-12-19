@@ -87,6 +87,7 @@ nav:
     - Interactive Modes: guide/interactive.md
     - PDF Management: guide/pdf.md
     - Paper Alerts: guide/alerts.md
+    - Telegram Bot: guide/telegram-bot.md
 
   - Advanced Features:
     - Automation & Cron Jobs: advanced/automation.md

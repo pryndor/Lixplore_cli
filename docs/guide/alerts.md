@@ -25,6 +25,9 @@ Every title links to the paper. Email adds a CSV (or BibTeX/RIS) attachment of t
 
 Each source returns at most `LIXPLORE_MAX_RESULTS` papers per search (default 20). If a database found more in the search window, the digest says so, e.g. `PubMed: 20 new (+39 more matches not listed)`. Raise `LIXPLORE_MAX_RESULTS` to list them all. Some of those extra matches may be papers sent in an earlier digest, because the window overlaps the previous run by two days.
 
+!!! tip "Ask back from Telegram"
+    With the [Telegram bot](telegram-bot.md), the chat that receives the digests also answers commands: `/search`, `/export`, `/cite`, and `/subscribe` to add an alert search without opening GitHub.
+
 ## Setup (about 5 minutes)
 
 ### 1. Fork the repository

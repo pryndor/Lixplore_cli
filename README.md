@@ -223,6 +223,26 @@ Prefer your own computer? `pip install -U lixplore-cli`, then `lixplore --alerts
 
 ---
 
+## 💬 Telegram Bot: search from your chat
+
+Ask in Telegram, get the papers back in Telegram. The bot runs the same code as the CLI, with the same options:
+
+```
+/search semaglutide AND obesity -s PE -m 20 --since 1y --sort newest
+/abstract 3          /show 3            /more
+/export bibtex,ris first:10             /cite apa 1-5
+/getpdf 2            /zotero included   /rate 3 5   /tag 3 methods
+/aiquery does metformin reduce cancer risk?   then /run, /screen ..., /summary
+/subscribe GLP-1 | semaglutide AND obesity | PE   (joins your alert digests)
+```
+
+- **On your computer** (instant replies): put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ALLOWED_CHAT_IDS` in `.env`, then `lixplore --bot setup` and `lixplore --bot run` (`lixplore --bot service` prints how to start it at login).
+- **On GitHub Actions** (no computer; replies every 15–60 min): in your fork add the secret `TELEGRAM_BOT_TOKEN` and the variable `LIXPLORE_BOT_ENABLED=true`, then run **Actions → Lixplore Bot → setup**.
+
+The bot only answers the chats you allow. Every command (search options, paging, export, citations, PDFs, Zotero, annotations, AI, alerts) is in the guide: [docs/guide/telegram-bot.md](docs/guide/telegram-bot.md).
+
+---
+
 ## 🤖 AI Review Assistant (opt-in, coming in 1.3.0)
 
 Built-in AI help for systematic and scoping reviews. Use a **local model** (Ollama, LM Studio, llama.cpp, vLLM: nothing leaves your computer), a **hosted open model** (OpenRouter, Groq, Together, Hugging Face) or a **proprietary model with your own key** (Anthropic Claude, OpenAI, Gemini, Mistral, Cohere, Azure OpenAI). Nothing is sent unless you use an `--ai-*` option.

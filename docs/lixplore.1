@@ -1,4 +1,4 @@
-.TH LIXPLORE 1 "November 2026" "Lixplore" "User Commands"
+.TH LIXPLORE 1 "December 2026" "Lixplore" "User Commands"
 .SH NAME
 lixplore \- search, deduplicate, annotate and export academic literature
 .SH SYNOPSIS
@@ -8,6 +8,9 @@ lixplore \- search, deduplicate, annotate and export academic literature
 .B lixplore \-\-tui
 .br
 .B lixplore \-\-alerts
+[\fIMODE\fR]
+.br
+.B lixplore \-\-bot
 [\fIMODE\fR]
 .br
 .B lixplore \-\-update
@@ -25,8 +28,8 @@ generic XML, or as APA, MLA, Chicago or IEEE citations.
 It can also annotate papers (ratings, tags, notes, read status, priority),
 download open-access PDFs, add papers to Zotero, show a statistics
 dashboard, send new-paper alerts to email, Telegram, Slack and 14 other
-channels, and browse everything in a full-screen terminal interface
-(\fB\-\-tui\fR).
+channels, answer slash commands from a Telegram chat (\fB\-\-bot\fR), and
+browse everything in a full-screen terminal interface (\fB\-\-tui\fR).
 .PP
 A search needs at least one source (\fB\-P\fR, \fB\-C\fR, \fB\-J\fR, \fB\-E\fR,
 \fB\-x\fR, \fB\-A\fR, \fB\-s\fR or \fB\-\-custom\-api\fR) and a query, author or
@@ -415,6 +418,31 @@ search, send, and remember what was sent (default)
 print a cron or Task Scheduler line for daily runs
 .RE
 
+.SS "Telegram bot"
+.TP
+.BR \-\-bot " [\fIMODE\fR]"
+Answer slash commands sent to your Telegram bot: search, page through and
+read results, export files, citations, free PDFs, Zotero, annotations, AI
+review help and alert searches, with the same options as the command line
+(see \fBBOT COMMANDS\fR). Configured with environment variables or a
+\fI.env\fR file; runs on your computer (\fBrun\fR) or on GitHub Actions
+(\fBonce\fR, every 15, 30 or 60 minutes). It answers only the chats in
+\fBTELEGRAM_ALLOWED_CHAT_IDS\fR (default \fBTELEGRAM_CHAT_ID\fR). Same as
+the \fBlixplore\-bot\fR command. \fIMODE\fR:
+.RS
+.IP \fBsetup\fR 10
+check the token, register the command menu, greet the allowed chats
+.IP \fBcheck\fR 10
+show the settings and test the token
+.IP \fBrun\fR 10
+answer messages until stopped (default)
+.IP \fBonce\fR 10
+answer waiting messages and exit (for GitHub Actions or cron); with
+\fBLIXPLORE_BOT_LISTEN_MINUTES\fR, keep answering that long
+.IP \fBservice\fR 10
+print a systemd unit, cron line or Windows task that starts the bot
+.RE
+
 .SS "Updating"
 .TP
 .BR \-\-update " [\fIMODE\fR]"
@@ -600,6 +628,20 @@ lixplore \-\-alerts dry\-run    # preview the digest
 lixplore \-\-alerts schedule   # daily run via cron
 .fi
 .TP
+.B Telegram bot
+.nf
+lixplore \-\-bot setup        # check the token, register the / menu
+lixplore \-\-bot run          # answer until Ctrl+C
+lixplore \-\-bot service      # start it automatically
+.fi
+In the chat:
+.nf
+/search semaglutide AND obesity \-s PE \-m 20 \-\-since 1y
+/abstract 3
+/export bibtex,ris first:10
+/rate 3 5
+.fi
+.TP
 .B Updating
 .nf
 lixplore \-\-update check      # is there a new version?
@@ -677,6 +719,88 @@ Help.
 Quit.
 .PP
 Without Textual, the Rich fallback interface shows its own keys on screen.
+
+.SH BOT COMMANDS
+Commands of \fBlixplore \-\-bot\fR; send \fB/help\fR in the chat for this
+list. Text without a command is searched for. \fIN\fR is a result number of
+the chat's last search. A \fISELECTION\fR is written as for \fB\-S\fR (all
+results when left out).
+.SS "Search"
+.TP
+.BR /search " \fIQUERY\fR [\fIOPTIONS\fR]"
+Search the default sources (\fBLIXPLORE_BOT_SOURCES\fR). Options as on the
+command line: \fB\-s\fR \fICODES\fR, \fB\-P \-C \-J \-E \-x \-A\fR, \fB\-m\fR
+\fIN\fR (up to 100), \fB\-au\fR, \fB\-DOI\fR, \fB\-d\fR \fIFROM TO\fR,
+\fB\-D\fR [\fISTRATEGY\fR], \fB\-\-dedup\-threshold\fR, \fB\-\-dedup\-keep\fR,
+\fB\-\-dedup\-merge\fR, \fB\-\-no\-dedupe\fR, \fB\-\-sort\fR, \fB\-\-enrich\fR
+[\fIAPI\fR...], \fB\-\-api\fR \fINAME\fR (custom API), and \fB\-\-since\fR
+\fI30d\fR|\fI2w\fR|\fI6m\fR|\fI1y\fR|\fIDATE\fR (published since, searched at
+the source). Results from several sources are deduplicated.
+.TP
+.BR /pubmed ", " /europepmc ", " /arxiv ", " /crossref ", " /doaj ", " /all " \fIQUERY\fR"
+Search one source, or all five.
+.TP
+.BR /author " \fINAME\fR, " /doi " \fIDOI\fR"
+Like \fB\-au\fR and \fB\-DOI\fR.
+.SS "Results"
+.TP
+.BR /more ", " /prev ", " /page " \fIN\fR, " /results
+Pages of the last search.
+.TP
+.BR /abstract " [\fIN\fR...], " /show " \fIN\fR..."
+Abstracts (of the shown page without numbers); every field, like \fB\-N\fR.
+.TP
+.BR /sort " \fIORDER\fR, " /filter " \fIFROM TO\fR, " /dedupe " [\fISTRATEGY\fR], " /enrich " [\fIAPI\fR...]"
+Re-sort, keep a year range, remove duplicates, fill missing metadata.
+.TP
+.BR /stats " [\fIN\fR]"
+Statistics dashboard, like \fB\-\-stat\fR.
+.SS "Output"
+.TP
+.BR /export " \fIFORMAT\fR[,\fIFORMAT\fR...] [\fISELECTION\fR] [\fB\-\-fields\fR \fIF,F\fR] [\fB\-\-zip\fR] [\fB\-\-template\fR \fINAME\fR] [\fB\-\-profile\fR \fINAME\fR]"
+Send export files (csv, xlsx, json, bibtex, ris, enw, endnote, xml).
+.TP
+.BR /cite " \fISTYLE\fR [\fISELECTION\fR] [\fB\-\-file\fR]"
+APA, MLA, Chicago or IEEE citations; a file for more than 30.
+.TP
+.BR /pdf " \fIN\fR..., " /getpdf " \fIN\fR..."
+Free PDF links, or the PDFs as files (at most 5). Sci-Hub is never used.
+.TP
+.BR /zotero " [\fISELECTION\fR] [\fB\-\-collection\fR \fIKEY\fR], " /collections
+Add to Zotero; list collections.
+.TP
+.BR /templates ", " /apis ", " /history
+Export templates and profiles, custom APIs, recent searches.
+.SS "Annotations"
+.TP
+.BR /rate " \fIN\fR \fI1-5\fR, " /tag " \fIN TAGS\fR, " /note " \fIN TEXT\fR, " /mark " \fIN STATUS\fR, " /priority " \fIN LEVEL\fR"
+Annotate, as \fB\-\-annotate\fR.
+.TP
+.BR /annotation " \fIN\fR, " /unannotate " \fIN\fR"
+Show or delete an annotation.
+.TP
+.BR /library " [\fIKEY=VALUE\fR,...], " /libsearch " \fITEXT\fR, " /libexport " \fIFORMAT\fR, " /libstats
+Like \fB\-\-filter\-annotations\fR, \fB\-\-search\-annotations\fR,
+\fB\-\-export\-annotations\fR and \fB\-\-annotation\-stats\fR.
+.SS "AI"
+.TP
+.BR /aiquery " \fIQUESTION\fR [\fB\-s\fR \fICODES\fR], " /run " [\fIOPTIONS\fR]"
+Queries per source from a review question; \fB/run\fR searches with them.
+.TP
+.BR /screen " \fICRITERIA\fR, " /rank " [\fIQUESTION\fR], " /tldr " [\fISELECTION\fR], " /summary " [\fIQUESTION\fR], " /ask " \fIQUESTION\fR, " /ai
+Like the \fB\-\-ai\-*\fR options; \fB/ai\fR shows the provider.
+.SS "Alerts"
+.TP
+.BR /alerts ", " /subscribe " \fINAME\fR | \fIQUERY\fR | \fISOURCES\fR, " /unsubscribe " \fINAME\fR"
+List alert searches; add or remove one. \fBlixplore \-\-alerts\fR includes
+the searches added here.
+.TP
+.BR /digest " [\fIDAYS\fR]"
+Preview the papers the next digest would send, recording nothing.
+.SS "Other"
+.TP
+.BR /status ", " /myid ", " /help
+Settings; chat and user ID; the command list.
 
 .SH EXPORT LOCATIONS
 Relative to the current directory:
@@ -759,6 +883,10 @@ Downloaded PDFs, one folder per source.
 .TP
 .IR ./.env ", " ./.lixplore\-state/seen.json ", " ./reports/
 Alerts configuration, record of papers already sent, and the last digest.
+.TP
+.I ./.lixplore\-state/bot/
+Telegram bot: each chat's last results and the searches added with
+\fB/subscribe\fR (\fBLIXPLORE_BOT_STATE_DIR\fR).
 
 .SH ENVIRONMENT
 .TP
@@ -783,6 +911,20 @@ Endpoints for local and self-hosted AI servers.
 Alerts settings, and channel credentials such as \fBEMAIL_SENDER\fR or
 \fBTELEGRAM_BOT_TOKEN\fR. \fBlixplore \-\-alerts init\fR writes a \fI.env\fR
 file that lists and explains them all.
+.TP
+.BR TELEGRAM_ALLOWED_CHAT_IDS ", " LIXPLORE_BOT_SOURCES ", " LIXPLORE_BOT_MAX_RESULTS ", " LIXPLORE_BOT_PAGE_SIZE ", " LIXPLORE_BOT_DEDUPE ", " LIXPLORE_BOT_STATE_DIR ", " LIXPLORE_BOT_LISTEN_MINUTES
+Telegram bot settings: who may use it (default \fBTELEGRAM_CHAT_ID\fR),
+default sources, results per source, page size, deduplication, state folder,
+and how long \fB\-\-bot once\fR keeps answering.
+.TP
+.BR LIXPLORE_ANNOTATIONS_FILE ", " LIXPLORE_HISTORY_FILE
+Other annotation and history files for the bot (used on GitHub Actions).
+.TP
+.BR LIXPLORE_AI_PROVIDER ", " LIXPLORE_AI_MODEL
+AI provider and model to use when none is saved with \fBlixplore \-\-ai use\fR.
+.TP
+.BR ZOTERO_API_KEY ", " ZOTERO_USER_ID ", " ZOTERO_LIBRARY_TYPE
+Zotero access when none is saved with \fB\-\-configure\-zotero\fR.
 
 .SH EXIT STATUS
 .TP
@@ -808,6 +950,7 @@ Report bugs at https://github.com/pryndor/Lixplore_cli/issues
 
 .SH SEE ALSO
 \fBlixplore\-alerts\fR (the same as \fBlixplore \-\-alerts\fR),
+\fBlixplore\-bot\fR (the same as \fBlixplore \-\-bot\fR),
 .BR pip (1),
 .BR pipx (1)
 .PP

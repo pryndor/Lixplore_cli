@@ -22,6 +22,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   numbers, drop citations to articles that were not sent, and are saved in `exports/ai/`
 - `--ai-provider`, `--ai-model`, `--ai-dry-run` (print what would be sent) and `--ai-no-cache`
 - Offline unit tests (`tests/`), run in CI
+- Telegram bot (`lixplore --bot setup|check|run|once|service`, also `lixplore-bot`): slash
+  commands for search (`/search` with the CLI's options plus `--since`, `/pubmed` ... `/all`,
+  `/author`, `/doi`), paging and reading (`/more`, `/abstract`, `/show`, `/sort`, `/filter`,
+  `/dedupe`, `/enrich`, `/stats`), output (`/export` with selection, fields, zip, templates and
+  profiles; `/cite`; `/pdf`, `/getpdf`; `/zotero`), annotations (`/rate`, `/tag`, `/note`,
+  `/mark`, `/priority`, `/library` ...), AI (`/aiquery` + `/run`, `/screen`, `/rank`, `/tldr`,
+  `/summary`, `/ask`) and alerts (`/alerts`, `/subscribe`, `/unsubscribe`, `/digest`). Answers
+  only the chats in `TELEGRAM_ALLOWED_CHAT_IDS` (default `TELEGRAM_CHAT_ID`)
+- Lixplore Bot workflow: runs the bot on GitHub Actions every 15, 30 or 60 minutes
+  (`LIXPLORE_BOT_ENABLED`, `LIXPLORE_BOT_POLL_MINUTES`), skipping runs with no messages, and
+  keeps chats, annotations and `/subscribe` searches in the `lixplore-bot-state` branch
+- Alerts include searches added with `/subscribe`
+- `LIXPLORE_AI_PROVIDER` / `LIXPLORE_AI_MODEL` choose an AI provider without `--ai use`;
+  `ZOTERO_API_KEY` / `ZOTERO_USER_ID` configure Zotero without `--configure-zotero`
 
 ## [1.2.4] - 2026-11-30
 
