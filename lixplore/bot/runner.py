@@ -227,6 +227,8 @@ def main(argv=None) -> int:
     parser.add_argument("mode", nargs="?", default="run", choices=["run", "once", "setup", "check", "service"])
     parser.add_argument("--env-file", default=".env", help="Load variables from this file (default: .env)")
     args = parser.parse_args(argv)
+    from lixplore.utils.console import configure_stdio
+    configure_stdio()
 
     if args.mode == "service":
         return cmd_service()

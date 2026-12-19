@@ -1,6 +1,6 @@
 """Pop-up screens: annotate, export, help."""
 
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from rich.text import Text
 from textual.app import ComposeResult

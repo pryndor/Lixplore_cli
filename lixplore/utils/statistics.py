@@ -9,8 +9,8 @@ Provides statistical analysis and visualization of search results including:
 - Source distribution
 """
 
-from collections import Counter, defaultdict
-from typing import List, Dict, Optional
+from collections import Counter
+from typing import List, Dict
 import sys
 
 

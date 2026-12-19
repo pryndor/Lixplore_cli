@@ -235,9 +235,9 @@ def export_for_mendeley(articles: List[Dict], output_file: Optional[str] = None)
 
     print(f"\nExported {len(articles)} article(s) for Mendeley")
     print(f"File: {export_path}")
-    print(f"\nImport to Mendeley:")
-    print(f"   1. Open Mendeley Desktop")
-    print(f"   2. File → Import → RIS")
+    print("\nImport to Mendeley:")
+    print("   1. Open Mendeley Desktop")
+    print("   2. File → Import → RIS")
     print(f"   3. Select: {export_path}")
 
     return export_path

@@ -144,8 +144,8 @@ def create_example_configs():
         json.dump(examples, f, indent=2, ensure_ascii=False)
 
     print(f"Example API configurations created at: {example_file}")
-    print(f"  - Springer: Requires API key from https://dev.springernature.com/")
-    print(f"  - BASE: No authentication required")
+    print("  - Springer: Requires API key from https://dev.springernature.com/")
+    print("  - BASE: No authentication required")
     print(f"\nTo use: Copy the config to {CUSTOM_API_CONFIG} or create individual files.")
 
 
@@ -239,7 +239,7 @@ def call_custom_api(api_name: str, query: str, limit: int = 10) -> List[Dict]:
     if not config:
         print(f"Error: Custom API '{api_name}' not found.")
         print(f"Available APIs: {', '.join(list_custom_apis())}")
-        print(f"\nRun 'lixplore --create-api-examples' to create example configurations.")
+        print("\nRun 'lixplore --create-api-examples' to create example configurations.")
         return []
 
     # Build request URL
@@ -260,7 +260,7 @@ def call_custom_api(api_name: str, query: str, limit: int = 10) -> List[Dict]:
             api_key = config.get('api_key', '')
             if not api_key or api_key == 'YOUR_SPRINGER_API_KEY_HERE':
                 print(f"Error: API key not configured for '{api_name}'.")
-                print(f"Edit configuration file to add your API key.")
+                print("Edit configuration file to add your API key.")
                 return []
             params[auth_param] = api_key
 

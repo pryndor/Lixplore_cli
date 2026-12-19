@@ -262,16 +262,17 @@ class AnnotationManager:
                 })
                 continue
 
-            # Search in comments
-            for comment in annotation.get('comments', []):
-                if query_lower in comment['text'].lower():
-                    results.append({
-                        'article_id': article_id,
-                        'annotation': annotation,
-                        'match_type': 'comment',
-                        'match_text': comment['text']
-                    })
-                    break
+            # Search in comments (one entry per article: a comment match skips the tag check)
+            comment = next((c for c in annotation.get('comments', [])
+                            if query_lower in str(c.get('text', '')).lower()), None)
+            if comment:
+                results.append({
+                    'article_id': article_id,
+                    'annotation': annotation,
+                    'match_type': 'comment',
+                    'match_text': comment['text']
+                })
+                continue
 
             # Search in tags
             if any(query_lower in tag.lower() for tag in annotation.get('tags', [])):
@@ -316,7 +317,7 @@ class AnnotationManager:
             f.write(f"**Total Annotated Articles:** {len(self.annotations)}\n\n")
             f.write("---\n\n")
 
-            for i, (article_id, annotation) in enumerate(self.annotations.items(), 1):
+            for i, annotation in enumerate(self.annotations.values(), 1):
                 info = annotation.get('article_info', {})
 
                 f.write(f"## {i}. {info.get('title', 'No title')}\n\n")
@@ -326,7 +327,7 @@ class AnnotationManager:
                 if authors:
                     f.write(f"**Authors:** {', '.join(authors[:3])}")
                     if len(authors) > 3:
-                        f.write(f" *et al.*")
+                        f.write(" *et al.*")
                     f.write("\n\n")
 
                 if info.get('year'):
@@ -337,7 +338,7 @@ class AnnotationManager:
 
                 # Rating
                 if annotation.get('rating'):
-                    stars = '' * annotation['rating']
+                    stars = '*' * annotation['rating']
                     f.write(f"**Rating:** {stars} ({annotation['rating']}/5)\n\n")
 
                 # Tags
@@ -491,7 +492,7 @@ def display_annotation(annotation: Dict, article_id: str = None):
 
     # Annotation details
     if annotation.get('rating'):
-        stars = '' * annotation['rating']
+        stars = '*' * annotation['rating']
         print(f"Rating: {stars} ({annotation['rating']}/5)")
 
     if annotation.get('tags'):

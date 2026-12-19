@@ -4,6 +4,7 @@
 PubMed search source using NCBI Entrez API
 """
 
+import re
 from typing import List, Dict, Optional
 from datetime import date
 
@@ -29,7 +30,7 @@ def _load_config():
     ]
     for config_path in config_paths:
         try:
-            with open(config_path, 'r') as f:
+            with open(config_path, 'r', encoding='utf-8') as f:
                 config = json.load(f)
             email = config.get("pubmed", {}).get("email", "")
             api_key = config.get("pubmed", {}).get("api_key", "")
@@ -80,12 +81,6 @@ class PubMedSource:
     """
     PubMed search source for Lixplore CLI
     """
-
-   # def __init__(self, email: str = None, api_key: str = None):
-    #    # Configure Entrez
-     #   Entrez.email = email or "your_email@example.com"
-      #  if api_key:
-       #     Entrez.api_key = api_key
 
     def search(self, query: str, max_results: int = 10, since: Optional[date] = None) -> List[Dict]:
         global last_total
@@ -151,7 +146,10 @@ class PubMedSource:
         journal = article_info.get("Journal", {}).get("Title", "")
         pub_date = article_info.get("Journal", {}).get("JournalIssue", {}).get("PubDate", {})
         # Some records only have a free-text date such as "2001 May 1-15"
-        year = pub_date.get("Year", "") or str(pub_date.get("MedlineDate", ""))[:4]
+        year = pub_date.get("Year", "")
+        if not year:
+            match = re.search(r"\d{4}", str(pub_date.get("MedlineDate", "")))  # "Winter 2001-2002"
+            year = match.group(0) if match else ""
 
         # DOI
         doi = ""

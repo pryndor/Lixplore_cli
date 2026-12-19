@@ -1,246 +1,126 @@
-# lixplore/utils/terminal.py
+"""Show an article in its own terminal window (lixplore -R) on Linux, macOS and Windows.
 
+The article text is written to a file and the window only displays that file,
+so nothing from a title or abstract is ever run as a command.
+"""
+
+import os
 import platform
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
-import os
+import textwrap
 
+# Linux terminals and how each runs a command: argv prefix before "bash SCRIPT TEXT"
+_LINUX_TERMINALS = (
+    ("xfce4-terminal", ["-x"]),
+    ("gnome-terminal", ["--"]),
+    ("konsole", ["-e"]),
+    ("mate-terminal", ["-x"]),
+    ("kitty", []),
+    ("alacritty", ["-e"]),
+    ("wezterm", ["start", "--"]),
+    ("foot", []),
+    ("x-terminal-emulator", ["-e"]),
+    ("xterm", ["-e"]),
+)
 
-def _supports_unicode_output() -> bool:
-    import sys
-    try:
-        "📄".encode(sys.stdout.encoding or "utf-8")
-        return True
-    except Exception:
-        return False
-
-
-def _label(unicode_ok: bool, emoji: str, ascii_label: str) -> str:
-    return f"{ascii_label.upper()}:"
+# Shows the text file, waits for q, then deletes the text file and itself
+_SH_SCRIPT = """clear
+cat "$1"
+echo
+echo "Press q to close this window."
+while IFS= read -r -s -n 1 key; do
+  case "$key" in q|Q) break;; esac
+done
+rm -f "$1" "$0"
+"""
 
 
 def format_article_for_review(article: dict, article_number: int = None) -> str:
-    """
-    Format article data for detailed review in a separate terminal.
+    """Plain-text article record for the review window."""
+    width = max(80, min(shutil.get_terminal_size((100, 24)).columns, 120))
+    rule, thin = "=" * width, "-" * width
+    head = f"ARTICLE #{article_number} - DETAILED REVIEW" if article_number else "ARTICLE DETAILED REVIEW"
+    lines = [rule, head.center(width), rule, ""]
 
-    Args:
-        article: Dictionary containing article data
-        article_number: Optional article number in the results list
+    def section(label, body):
+        lines.extend([f"{label.upper()}:", thin, *body, ""])
 
-    Returns:
-        Formatted text for display
-    """
-    unicode_ok = _supports_unicode_output()
-
-    # Get terminal width dynamically, with fallback to 100
-    try:
-        import shutil
-        width = shutil.get_terminal_size().columns
-        # Use reasonable limits: minimum 80, maximum 120
-        width = max(80, min(width, 120))
-    except Exception:
-        width = 100  # fallback default
-
-    lines = []
-    lines.append("=" * width)
-    if article_number:
-        lines.append(f"ARTICLE #{article_number} - DETAILED REVIEW".center(width))
-    else:
-        lines.append("ARTICLE DETAILED REVIEW".center(width))
-    lines.append("=" * width)
-    lines.append("")
-    
-    # Title
-    if article.get('title'):
-        lines.append(_label(unicode_ok, "📄", "Title"))
-        lines.append("-" * width)
-        lines.append(article['title'])
-        lines.append("")
-
-    # Authors
-    if article.get('authors'):
-        lines.append(_label(unicode_ok, "👥", "Authors"))
-        lines.append("-" * width)
-        if isinstance(article['authors'], list):
-            for i, author in enumerate(article['authors'], 1):
-                lines.append(f"  {i}. {author}")
-        else:
-            lines.append(f"  {article['authors']}")
-        lines.append("")
-
-    # Publication Info
-    lines.append(_label(unicode_ok, "", "Publication Info"))
-    lines.append("-" * width)
-    if article.get('journal'):
-        lines.append(f"  Journal: {article['journal']}")
-    if article.get('year'):
-        lines.append(f"  Year: {article['year']}")
-    if article.get('source'):
-        lines.append(f"  Source: {article['source']}")
-    lines.append("")
-    
-    # DOI and URL
-    if article.get('doi') or article.get('url'):
-        lines.append(_label(unicode_ok, "", "Links"))
-        lines.append("-" * width)
-        if article.get('doi'):
-            lines.append(f"  DOI: {article['doi']}")
-            lines.append(f"  DOI URL: https://doi.org/{article['doi']}")
-        if article.get('url'):
-            lines.append(f"  URL: {article['url']}")
-        lines.append("")
-
-    # Abstract
-    if article.get('abstract'):
-        lines.append(_label(unicode_ok, "", "Abstract"))
-        lines.append("-" * width)
-        # Wrap abstract text for better readability
-        abstract = article['abstract']
-        words = abstract.split()
-        current_line = ""
-        wrap_width = width - 2  # Leave 2 chars margin
-        for word in words:
-            if len(current_line) + len(word) + 1 <= wrap_width:
-                current_line += word + " "
-            else:
-                lines.append(current_line.strip())
-                current_line = word + " "
-        if current_line:
-            lines.append(current_line.strip())
-        lines.append("")
-
-    lines.append("=" * width)
-    lines.append("Press 'q' or Ctrl+C to close this window...".center(width))
-    lines.append("=" * width)
-    
+    if article.get("title"):
+        section("Title", textwrap.wrap(str(article["title"]), width) or [""])
+    authors = article.get("authors")
+    if authors:
+        section("Authors", [f"  {i}. {a}" for i, a in enumerate(authors, 1)]
+                if isinstance(authors, list) else [f"  {authors}"])
+    section("Publication Info", [f"  {label}: {article[key]}" for key, label in
+                                 (("journal", "Journal"), ("year", "Year"), ("source", "Source"))
+                                 if article.get(key)])
+    links = []
+    if article.get("doi"):
+        links += [f"  DOI: {article['doi']}", f"  DOI URL: https://doi.org/{article['doi']}"]
+    if article.get("url"):
+        links.append(f"  URL: {article['url']}")
+    if links:
+        section("Links", links)
+    if article.get("abstract"):
+        section("Abstract", textwrap.wrap(str(article["abstract"]), width - 2))
+    lines += [rule, "Press 'q' to close this window...".center(width), rule]
     return "\n".join(lines)
 
 
-def open_article_in_terminal(article: dict, article_number: int = None):
-    """
-    Open an article in a new terminal window for detailed review.
-    
-    Args:
-        article: Dictionary containing article data
-        article_number: Optional article number in the results list
-    """
-    formatted_text = format_article_for_review(article, article_number)
-    
-    # Create a temporary script file for better display
+def _temp_file(suffix: str, content: str) -> str:
+    fd, path = tempfile.mkstemp(prefix="lixplore_", suffix=suffix)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\r\n" if suffix == ".bat" else "\n") as f:
+        f.write(content)
+    return path
+
+
+def _open_window(text: str) -> bool:
+    """Show text in a new terminal window. Returns False when no window could be opened."""
     system = platform.system()
-    
-    if system == "Linux":
-        # Create a temporary script
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.sh', delete=False) as f:
-            f.write('#!/bin/bash\n')
-            f.write('clear\n')
-            f.write(f'cat << \'EOF\'\n{formatted_text}\nEOF\n')
-            f.write('echo ""\n')  # Add blank line
-            f.write('# Wait for q or Ctrl+C\n')
-            f.write('while true; do\n')
-            f.write('    read -n 1 -s -r key\n')
-            f.write('    if [ "$key" = "q" ] || [ "$key" = "Q" ]; then\n')
-            f.write('        break\n')
-            f.write('    fi\n')
-            f.write('done\n')
-            f.write('echo ""\n')  # Add blank line after exit
-            f.write(f'rm -f {f.name}\n')
-            script_path = f.name
-        
-        os.chmod(script_path, 0o755)
-        
-        # Try different terminal emulators
-        for term in ["xfce4-terminal", "gnome-terminal", "konsole", "xterm", "alacritty", "kitty"]:
-            if shutil.which(term):
-                try:
-                    if term == "xfce4-terminal":
-                        # xfce4-terminal: run script directly without --hold
-                        subprocess.Popen([term, "-e", f"bash {script_path}"])
-                    elif term == "gnome-terminal":
-                        subprocess.Popen([term, "--", "bash", script_path])
-                    elif term == "konsole":
-                        subprocess.Popen([term, "--hold", "-e", f"bash {script_path}"])
-                    elif term in ["alacritty", "kitty"]:
-                        subprocess.Popen([term, "-e", "bash", script_path])
-                    else:  # xterm fallback
-                        subprocess.Popen([term, "-hold", "-e", f"bash {script_path}"])
-                    return
-                except Exception:
-                    continue
-        
-        # Fallback: print to console
-        print("\n" + formatted_text + "\n")
+    text_path = _temp_file(".txt", text)
+    try:
+        if system == "Windows":
+            bat = _temp_file(".bat", "@echo off\nchcp 65001 >nul\ncls\n"
+                                     f'type "{text_path}"\necho.\npause\n'
+                                     f'del "{text_path}"\n(goto) 2>nul & del "%~f0"\n')
+            subprocess.Popen(["cmd", "/c", bat], creationflags=subprocess.CREATE_NEW_CONSOLE)
+            return True
+
+        script = _temp_file(".sh", _SH_SCRIPT)
+        if system == "Darwin":
+            command = f"bash {shlex.quote(script)} {shlex.quote(text_path)}; exit"
+            apple = command.replace("\\", "\\\\").replace('"', '\\"')
+            subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{apple}"',
+                              "-e", 'tell application "Terminal" to activate'],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+
+        if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+            for term, prefix in _LINUX_TERMINALS:
+                if shutil.which(term):
+                    subprocess.Popen([term, *prefix, "bash", script, text_path],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    return True
+        os.remove(script)
+    except OSError:
+        pass
+    try:
+        os.remove(text_path)
+    except OSError:
+        pass
+    return False
+
+
+def open_article_in_terminal(article: dict, article_number: int = None) -> None:
+    """Open an article in a new terminal window, or print it when there is no window to open."""
+    text = format_article_for_review(article, article_number)
+    if not _open_window(text):
         try:
-            os.remove(script_path)
-        except Exception:
-            pass
-
-    elif system == "Darwin":  # macOS
-        # Create a temporary script for macOS
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.sh', delete=False) as f:
-            f.write('#!/bin/bash\n')
-            f.write('clear\n')
-            f.write(f'cat << \'EOF\'\n{formatted_text}\nEOF\n')
-            f.write('read -p ""\n')
-            f.write(f'rm -f {f.name}\n')
-            script_path = f.name
-        
-        os.chmod(script_path, 0o755)
-        
-        subprocess.Popen([
-            "osascript", "-e",
-            f'tell application "Terminal" to do script "{script_path}"'
-        ])
-
-    elif system == "Windows":
-        # Create a temporary batch file for Windows
-        with tempfile.NamedTemporaryFile(mode='w', suffix='.bat', delete=False) as f:
-            f.write('@echo off\n')
-            f.write('cls\n')
-            f.write(f'echo {formatted_text}\n')
-            f.write('pause\n')
-            f.write(f'del {f.name}\n')
-            script_path = f.name
-        
-        subprocess.Popen(["start", "cmd", "/c", script_path], shell=True)
-    
-    else:
-        # Fallback: print to console
-        print("\n" + formatted_text + "\n")
-
-
-def open_in_new_terminal(text: str):
-    """
-    Open text in a new terminal window.
-    
-    Args:
-        text: Text to display
-    """
-    system = platform.system()
-
-    if system == "Linux":
-        for term in ["xfce4-terminal", "gnome-terminal", "konsole", "xterm"]:
-            if shutil.which(term):
-                if term == "xfce4-terminal":
-                    subprocess.Popen([term, "--hold", "-e", f"bash -c 'echo \"{text}\"; read -p \"Press Enter...\"'"])
-                elif term == "gnome-terminal":
-                    subprocess.Popen([term, "--", "bash", "-c", f"echo \"{text}\"; read -p 'Press Enter...'"])
-                elif term == "konsole":
-                    subprocess.Popen([term, "-e", f"bash -c 'echo \"{text}\"; read -p \"Press Enter...\"'"])
-                else:  # xterm fallback
-                    subprocess.Popen([term, "-hold", "-e", f"bash -c 'echo \"{text}\"; read'"])
-                return
-
-    elif system == "Darwin":  # macOS
-        subprocess.Popen([
-            "osascript", "-e",
-            f'tell application "Terminal" to do script "echo \\"{text}\\"; read"'
-        ])
-
-    elif system == "Windows":
-        subprocess.Popen(["start", "cmd", "/k", f"echo {text} && pause"], shell=True)
-
-    else:
-        print(text)
-
+            print("\n" + text + "\n")
+        except UnicodeEncodeError:  # console that cannot show some characters
+            enc = sys.stdout.encoding or "ascii"
+            print("\n" + text.encode(enc, "replace").decode(enc) + "\n")

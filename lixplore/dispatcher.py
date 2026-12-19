@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 
-from lixplore.sources import pubmed, crossref, doaj, europepmc, arxiv
-from lixplore.utils.terminal import open_in_new_terminal, open_article_in_terminal
-from lixplore.utils.export import export_results
+import importlib
 import json
 import os
 from difflib import SequenceMatcher
@@ -14,57 +12,15 @@ HISTORY_FILE = os.path.expanduser("~/.lixplore_history.json")
 MAX_HISTORY_ENTRIES = 100  # Maximum number of history entries to keep
 
 
-# ===== Extra helpers =====
-def show_abstract(result):
-    """Open abstract in a new terminal window."""
-    abstract = result.get("abstract") or "No abstract available."
-    open_in_new_terminal(abstract)
-
-
-def show_authors(result):
-    """Open author list in a new terminal window."""
-    authors = ", ".join(result.get("authors", []))
-    open_in_new_terminal(authors or "No authors available.")
-
-
-# ===== Main handler =====
-def handle(args):
-    results = []
-
-    if args.pubmed:
-        results = search("pubmed", args.query, 10)
-    elif args.all:
-        for src in ["pubmed", "crossref", "doaj", "europepmc", "arxiv"]:
-            results += search(src, args.query, 10)
-    else:
-        print("Please choose -P (PubMed) or -A (All sources).")
-        return
-
-    if args.date:
-        results = filter_by_date(results, args.date)
-
-    if args.deduplicate:
-        results = deduplicate(results)
-
-    show_results(results, args)
-
-    if args.history:
-        show_history()
-
-
 # ===== Logic functions =====
+SOURCES = ("pubmed", "crossref", "doaj", "europepmc", "arxiv")
+
+
 def search(source, query, limit=10):
-    if source == "pubmed":
-        return pubmed.search(query, limit)
-    elif source == "crossref":
-        return crossref.search(query, limit)
-    elif source == "doaj":
-        return doaj.search(query, limit)
-    elif source == "europepmc":
-        return europepmc.search(query, limit)
-    elif source == "arxiv":
-        return arxiv.search(query, limit)
-    return []
+    """Search one built-in source; its module is imported on first use."""
+    if source not in SOURCES:
+        return []
+    return importlib.import_module(f"lixplore.sources.{source}").search(query, limit)
 
 
 def _str(value):
@@ -471,94 +427,58 @@ def paginate_results(results, page=1, page_size=20):
     return paginated, total_pages, start_index, end_index
 
 
+def _links_supported() -> bool:
+    """OSC 8 hyperlinks: only on a terminal, and on Windows only in Windows Terminal or VS Code."""
+    import sys
+    if not sys.stdout.isatty():
+        return False
+    return os.name != "nt" or bool(os.environ.get("WT_SESSION") or os.environ.get("TERM_PROGRAM"))
+
+
 def make_clickable_link(url: str, text: str) -> str:
-    """
-    Create a clickable hyperlink using OSC 8 terminal escape sequences.
-    Supported by modern terminals (iTerm2, GNOME Terminal, etc.)
-
-    Args:
-        url: The URL to link to
-        text: The visible text
-
-    Returns:
-        Formatted string with hyperlink
-    """
+    """A clickable OSC 8 hyperlink where the terminal supports it, else the plain text."""
+    if not _links_supported():
+        return text
     return f"\033]8;;{url}\033\\{text}\033]8;;\033\\"
 
 
 def show_results(results, args):
-    """Show search results with pagination support and optional abstracts/detailed view."""
+    """Print the titles (one page when there are more than --page-size), with optional
+    abstracts (-a), PDF links (--show-pdf-links) and full records (-N)."""
     total_results = len(results)
-
-    # Check if pagination is needed
-    page = getattr(args, 'page', 1)
-    page_size = getattr(args, 'page_size', 20)
-    show_pdf_links = getattr(args, 'show_pdf_links', False)
-
-    # Fetch PDF links if requested
-    pdf_links = {}
-    if show_pdf_links:
-        print("\nChecking for open access PDFs...")
-        from lixplore.utils.pdf_downloader import get_pdf_links_batch
-        pdf_links = get_pdf_links_batch(results)
-        if pdf_links:
-            print(f"Found {len(pdf_links)} PDF(s) available\n")
-        else:
-            print("Info: No open access PDFs found\n")
-
-    # Only paginate if results exceed page size
+    page_size = max(1, getattr(args, 'page_size', 20) or 20)
+    shown, start_idx = results, 0
     if total_results > page_size:
-        paginated, total_pages, start_idx, end_idx = paginate_results(results, page, page_size)
+        shown, total_pages, start_idx, end_idx = paginate_results(results, getattr(args, 'page', 1) or 1, page_size)
         page = start_idx // page_size + 1  # paginate_results clamps out-of-range pages
-
-        # Show pagination info
-        print(f"\n📄 Page {page} of {total_pages} | Showing {start_idx + 1}-{end_idx} of {total_results} results")
+        print(f"\nPage {page} of {total_pages} | Showing {start_idx + 1}-{end_idx} of {total_results} results")
         print(f"   Use -p {page + 1} to see next page" if page < total_pages else "   (Last page)")
         print("")
 
-        # Display paginated results
-        for i, r in enumerate(paginated, start=start_idx + 1):
-            title = r.get('title', 'No title')
-            print(f"[{i}] {title}")
+    pdf_links = {}
+    if getattr(args, 'show_pdf_links', False):
+        print("\nChecking for open access PDFs...")
+        from lixplore.utils.pdf_downloader import get_pdf_links_batch
+        pdf_links = get_pdf_links_batch(shown)  # only the page shown: each needs requests
+        print(f"Found {len(pdf_links)} PDF(s) available\n" if pdf_links else "Info: No open access PDFs found\n")
 
-            # Show PDF link if available
-            if show_pdf_links and (i - 1) in pdf_links:
-                pdf_url = pdf_links[i - 1]
-                clickable = make_clickable_link(pdf_url, "Open PDF")
-                print(f"    {clickable} → {pdf_url}")
+    for offset, r in enumerate(shown):
+        print(f"[{start_idx + offset + 1}] {r.get('title') or 'No title'}")
+        if offset in pdf_links:
+            print(f"    {make_clickable_link(pdf_links[offset], 'Open PDF')} -> {pdf_links[offset]}")
 
-        # Show abstracts for paginated results if requested
-        if args.abstract:
-            print("\n--- Abstracts ---")
-            for i, r in enumerate(paginated, start=start_idx + 1):
-                print(f"[{i}] {r.get('abstract') or 'No abstract available.'}")
-    else:
-        # No pagination needed - show all results
-        for i, r in enumerate(results, start=1):
-            title = r.get('title', 'No title')
-            print(f"[{i}] {title}")
-
-            # Show PDF link if available
-            if show_pdf_links and (i - 1) in pdf_links:
-                pdf_url = pdf_links[i - 1]
-                clickable = make_clickable_link(pdf_url, "Open PDF")
-                print(f"    {clickable} → {pdf_url}")
-
-        if args.abstract:
-            print("\n--- Abstracts ---")
-            for i, r in enumerate(results, start=1):
-                print(f"[{i}] {r.get('abstract') or 'No abstract available.'}")
+    if getattr(args, 'abstract', False):
+        print("\n--- Abstracts ---")
+        for offset, r in enumerate(shown):
+            print(f"[{start_idx + offset + 1}] {r.get('abstract') or 'No abstract available.'}")
 
     # Detailed view is independent of pagination
-    if args.number:
-        # args.number is a list (because nargs="+"), loop over it
-        for n in args.number:
-            idx = n - 1
-            if 0 <= idx < total_results:
-                print("\n=== Detailed View ===")
-                print(json.dumps(results[idx], indent=2, ensure_ascii=False))
-            else:
-                print(f"Invalid selection: {n}")
+    for n in getattr(args, 'number', None) or []:
+        if 1 <= n <= total_results:
+            print("\n=== Detailed View ===")
+            print(json.dumps(results[n - 1], indent=2, ensure_ascii=False))
+        else:
+            print(f"Invalid selection: {n}")
 
 
 def save_to_history(query, sources, result_count):
@@ -596,7 +516,7 @@ def save_to_history(query, sources, result_count):
     try:
         with open(HISTORY_FILE, "w", encoding="utf-8") as f:
             json.dump(history, f, ensure_ascii=False, indent=2)
-    except IOError as e:
+    except IOError:
         # Silently fail if we can't write history (not critical)
         pass
 
@@ -694,7 +614,7 @@ def export_to_format(results, format, filename=None, fields=None, compress=False
         fields: Optional list of field names to export
         compress: If True, compress exported file to ZIP
     """
-    from lixplore.utils.export import compress_export
+    from lixplore.utils.export import compress_export, export_results
     exported_path = export_results(results, format, filename, fields)
 
     # Compress if requested
@@ -772,6 +692,7 @@ def review_articles(results, article_numbers):
     for num in article_numbers:
         if 1 <= num <= len(results):
             article = results[num - 1]
+            from lixplore.utils.terminal import open_article_in_terminal
             print(f"Opening article #{num} in separate terminal window...")
             open_article_in_terminal(article, num)
         else:

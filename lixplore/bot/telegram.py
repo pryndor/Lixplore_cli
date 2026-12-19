@@ -39,11 +39,11 @@ class Telegram:
                                       data=data, files=files, timeout=http_timeout)
             except requests.RequestException as e:
                 # str(e) may contain the URL and so the token
-                raise TelegramError(f"{method}: network error ({type(e).__name__})")
+                raise TelegramError(f"{method}: network error ({type(e).__name__})") from None
             try:
                 body = resp.json()
             except ValueError:
-                raise TelegramError(f"{method}: HTTP {resp.status_code}", resp.status_code)
+                raise TelegramError(f"{method}: HTTP {resp.status_code}", resp.status_code) from None
             if body.get("ok"):
                 return body.get("result")
             retry = float((body.get("parameters") or {}).get("retry_after") or 0)

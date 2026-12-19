@@ -1,20 +1,21 @@
-#!/usr/bin/env python3
+"""File cache in ~/.lixplore_cache/, pruned of old entries at each start."""
 
 import os
-from datetime import datetime, timedelta
+import time
 
 CACHE_DIR = os.path.expanduser("~/.lixplore_cache")
 
-def ensure_cache_dir():
-    os.makedirs(CACHE_DIR, exist_ok=True)
 
 def cleanup_cache(days=7):
-    ensure_cache_dir()
-    now = datetime.now()
-    for f in os.listdir(CACHE_DIR):
-        path = os.path.join(CACHE_DIR, f)
-        if os.path.isfile(path):
-            mtime = datetime.fromtimestamp(os.path.getmtime(path))
-            if now - mtime > timedelta(days=days):
-                os.remove(path)
-
+    """Delete top-level cache files older than `days` (subfolders such as ai/ keep their own rules)."""
+    cutoff = time.time() - days * 86400
+    try:
+        entries = list(os.scandir(CACHE_DIR))
+    except OSError:  # no cache yet
+        return
+    for entry in entries:
+        try:
+            if entry.is_file() and entry.stat().st_mtime < cutoff:
+                os.remove(entry.path)
+        except OSError:  # in use (Windows) or already gone: try again next start
+            pass

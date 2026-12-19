@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import argparse
-import json
 import os
 from . import dispatcher
 
@@ -976,80 +975,67 @@ def show_examples():
     print(_examples_text(unicode_ok))
 
 
+MAN_PAGES = ("lixplore.1", "lixplore-alerts.1", "lixplore-bot.1")
+
+
 def _install_man_page():
-    """Install the lixplore man page to a system or user man directory."""
+    """Install the man pages (lixplore, lixplore-alerts, lixplore-bot) to a man directory."""
     import os
     import shutil
     import subprocess
-
     import sys
 
-    # Locate the man page: in a source checkout it is in docs/, in an
-    # installed package it is under <prefix>/share/man/man1
-    here = os.path.dirname(os.path.abspath(__file__))
-    man_src = next(
-        (p for p in (
-            os.path.normpath(os.path.join(here, '..', 'docs', 'lixplore.1')),
-            os.path.join(sys.prefix, 'share', 'man', 'man1', 'lixplore.1'),
-        ) if os.path.isfile(p)),
-        None,
-    )
-
-    if man_src is None:
-        print("Error: man page file not found in the package.")
-        print("If you installed via pip/pipx, try cloning the repo and running:")
-        print("  bash docs/install_man_page.sh")
+    if os.name == "nt":
+        print("Windows has no man command. Read the manual online:")
+        print("  https://pryndor.github.io/Lixplore_cli/")
         return
 
-    # Candidate directories in preference order
-    candidates = [
-        '/usr/local/share/man/man1',
-        '/usr/share/man/man1',
-        os.path.expanduser('~/.local/share/man/man1'),
-    ]
+    # In a source checkout the pages are in docs/; in an installed package under <prefix>/share/man/man1
+    here = os.path.dirname(os.path.abspath(__file__))
+    sources = []
+    for name in MAN_PAGES:
+        found = next((p for p in (os.path.normpath(os.path.join(here, '..', 'docs', name)),
+                                  os.path.join(sys.prefix, 'share', 'man', 'man1', name))
+                      if os.path.isfile(p)), None)
+        if found:
+            sources.append(found)
+    if not sources:
+        print("Error: the man pages were not found in the package.")
+        print("Reinstall with:  pipx reinstall lixplore-cli   (or pip install --force-reinstall lixplore-cli)")
+        return
 
-    # Pick first writable dir, or fall back to user-local (created if needed)
-    man_dir = None
-    needs_sudo = False
-    for d in candidates:
-        if os.path.isdir(d) and os.access(d, os.W_OK):
-            man_dir = d
-            break
+    user_dir = os.path.expanduser('~/.local/share/man/man1')
+    man_dir, needs_sudo = None, False
+    for d in ('/usr/local/share/man/man1', '/usr/share/man/man1', user_dir):
         if os.path.isdir(d):
-            man_dir = d
-            needs_sudo = True
+            man_dir, needs_sudo = d, not os.access(d, os.W_OK)
             break
-
     if man_dir is None:
-        man_dir = os.path.expanduser('~/.local/share/man/man1')
+        man_dir = user_dir
         os.makedirs(man_dir, exist_ok=True)
         print(f"Created directory: {man_dir}")
-
-    dest = os.path.join(man_dir, 'lixplore.1')
+    if needs_sudo and not shutil.which('sudo'):
+        man_dir, needs_sudo = user_dir, False
+        os.makedirs(man_dir, exist_ok=True)
 
     try:
-        if needs_sudo:
-            print(f"Installing to {man_dir} (requires sudo)...")
-            subprocess.run(['sudo', 'cp', man_src, dest], check=True)
-            subprocess.run(['sudo', 'chmod', '644', dest], check=True)
-        else:
-            print(f"Installing to {man_dir}...")
-            shutil.copy2(man_src, dest)
-            os.chmod(dest, 0o644)
-
-        # Refresh man database
-        if shutil.which('mandb'):
+        print(f"Installing to {man_dir}{' (requires sudo)' if needs_sudo else ''}...")
+        for src in sources:
+            dest = os.path.join(man_dir, os.path.basename(src))
             if needs_sudo:
-                subprocess.run(['sudo', 'mandb', '-q'], check=False)
+                subprocess.run(['sudo', 'install', '-m', '644', src, dest], check=True)
             else:
-                subprocess.run(['mandb', '-q'], check=False)
+                shutil.copyfile(src, dest)
+                os.chmod(dest, 0o644)
+
+        if shutil.which('mandb'):
+            subprocess.run((['sudo'] if needs_sudo else []) + ['mandb', '-q'], check=False)
         elif shutil.which('makewhatis'):
-            subprocess.run(['makewhatis'], check=False)
+            subprocess.run((['sudo'] if needs_sudo else []) + ['makewhatis', os.path.dirname(man_dir)], check=False)
 
-        print("Man page installed successfully!")
+        print("Man pages installed: " + ", ".join(os.path.basename(s)[:-2] for s in sources))
         print("Run:  man lixplore")
-
-        if man_dir == os.path.expanduser('~/.local/share/man/man1'):
+        if man_dir == user_dir:
             print("\nNote: if 'man lixplore' still fails, add this to your shell profile:")
             print("  export MANPATH=$HOME/.local/share/man:$MANPATH")
 
@@ -1213,6 +1199,72 @@ def _run_ai_report(args, results, kind, question):
         show_report(kind, question, text, session.provider.label, results)
 
 
+def _handle_annotations(args, results):
+    """--annotate / --show-annotation / --delete-annotation on result numbers of `results`."""
+    from lixplore.utils.annotations import AnnotationManager, display_annotation
+    manager = AnnotationManager()
+
+    # Annotate article
+    if args.annotate:
+        article_num = args.annotate
+        if 1 <= article_num <= len(results):
+            article = results[article_num - 1]
+
+            # Collect annotation data
+            tags_list = None
+            if args.tags:
+                tags_list = [t.strip() for t in args.tags.split(',')]
+
+            # Add annotation
+            article_id = manager.annotate(
+                article=article,
+                comment=args.comment if hasattr(args, 'comment') and args.comment else None,
+                rating=args.rating if hasattr(args, 'rating') and args.rating else None,
+                tags=tags_list,
+                read_status=args.read_status if hasattr(args, 'read_status') and args.read_status else None,
+                priority=args.priority if hasattr(args, 'priority') and args.priority else None
+            )
+
+            print(f"\nAnnotation saved for article #{article_num}: {article.get('title', 'No title')[:60]}...")
+
+            # Show the annotation
+            annotation = manager.get_annotation(article_id)
+            if annotation:
+                display_annotation(annotation, article_id)
+        else:
+            print(f"Error: Article #{article_num} is out of range (1-{len(results)})")
+
+    # Show annotation
+    if args.show_annotation:
+        article_num = args.show_annotation
+        if 1 <= article_num <= len(results):
+            article = results[article_num - 1]
+            annotation = manager.get_annotation_for_article(article)
+
+            if annotation:
+                article_id = manager._get_article_id(article)
+                display_annotation(annotation, article_id)
+            else:
+                print(f"\nNo annotation found for article #{article_num}")
+                print(f"Add annotation with: lixplore --annotate {article_num} --rating 5 --tags 'important'")
+        else:
+            print(f"Error: Article #{article_num} is out of range (1-{len(results)})")
+
+    # Delete annotation
+    if args.delete_annotation:
+        article_num = args.delete_annotation
+        if 1 <= article_num <= len(results):
+            article = results[article_num - 1]
+            article_id = manager._get_article_id(article)
+
+            if manager.remove_annotation(article_id):
+                print(f"Annotation deleted for article #{article_num}")
+            else:
+                print(f"No annotation found for article #{article_num}")
+        else:
+            print(f"Error: Article #{article_num} is out of range (1-{len(results)})")
+
+
 def run_main(args):
     """Main handler for CLI options."""
 
@@ -1282,7 +1334,7 @@ def run_main(args):
 
     # If user only wants history
     # Handle annotation commands
-    from lixplore.utils.annotations import AnnotationManager, display_annotation
+    from lixplore.utils.annotations import AnnotationManager
 
     # Annotation-only commands (don't require search)
     # --filter-annotations on its own lists the matching annotations too
@@ -1332,7 +1384,7 @@ def run_main(args):
 
                 # Show rating
                 if annotation.get('rating'):
-                    stars = '' * annotation['rating']
+                    stars = '*' * annotation['rating']
                     print(f"    Rating: {stars} ({annotation['rating']}/5)")
 
                 # Show tags
@@ -1400,32 +1452,32 @@ def run_main(args):
 
         # Rating distribution
         if stats['by_rating']:
-            print(f"\nRating Distribution:")
+            print("\nRating Distribution:")
             for rating in sorted(stats['by_rating'].keys(), reverse=True):
                 count = stats['by_rating'][rating]
-                stars = '' * rating
+                stars = '*' * rating
                 bar = '█' * count
                 print(f"  {stars} ({rating}): {bar} {count}")
 
         # Read status
         if stats['by_status']:
-            print(f"\nRead Status:")
+            print("\nRead Status:")
             for status, count in stats['by_status'].items():
                 print(f"  {status.title()}: {count}")
 
         # Priority
         if stats['by_priority']:
-            print(f"\nPriority:")
+            print("\nPriority:")
             for priority, count in stats['by_priority'].items():
                 print(f"  {priority.title()}: {count}")
 
         # Comments
-        print(f"\nComments:")
+        print("\nComments:")
         print(f"  Articles with comments: {stats['with_comments']}")
         print(f"  Total comments: {stats['total_comments']}")
 
         # Tags
-        print(f"\nTags:")
+        print("\nTags:")
         print(f"  Unique tags: {stats['total_tags']}")
         if stats['unique_tags']:
             print(f"  Tags: {', '.join(stats['unique_tags'][:20])}")
@@ -1482,7 +1534,7 @@ def run_main(args):
                     if 'description' in config:
                         print(f"      {config['description']}")
                     if 'requires_auth' in config and config['requires_auth']:
-                        print(f"      Requires authentication")
+                        print("      Requires authentication")
         else:
             print("No custom APIs configured.")
             print("Run: lixplore --create-api-examples to create example configurations")
@@ -1555,8 +1607,21 @@ def run_main(args):
         dispatcher.show_history()
         return
 
+    searching = any([args.pubmed, args.crossref, args.doaj, args.europepmc, args.arxiv, args.all,
+                     args.sources, args.query, args.author, args.doi, getattr(args, 'custom_api', None),
+                     getattr(args, 'ai_query', None)])
+
+    # Annotate results of the last search (no new search)
+    if (args.annotate or args.show_annotation or args.delete_annotation) and not searching:
+        cached_results = dispatcher.load_cached_results(check_expiry=False)
+        if not cached_results:
+            print("No previous search found. Run a search first, e.g.: lixplore -P -q \"paracetamol\" -m 5")
+            return
+        _handle_annotations(args, cached_results)
+        return
+
     # If user only wants to review cached results (no new search)
-    if args.review and not any([args.pubmed, args.crossref, args.doaj, args.europepmc, args.arxiv, args.all, args.sources, args.query]):
+    if args.review and not searching:
         # Load cached results and review (ignore --refresh flag for standalone review)
         cached_results = dispatcher.load_cached_results(check_expiry=True, force_refresh=False)
         if cached_results:
@@ -1839,8 +1904,8 @@ def run_main(args):
         if getattr(args, 'ai_ask', None):
             _run_ai_report(args, results, "answer", args.ai_ask)
 
-    if getattr(args, '_ai_session', None):
-        print(f"\n{args._ai_session.summary()}")
+        if getattr(args, '_ai_session', None):
+            print(f"\n{args._ai_session.summary()}")
 
         # Save to search history
         dispatcher.save_to_history(query=query, sources=all_sources, result_count=len(results))
@@ -1884,67 +1949,7 @@ def run_main(args):
 
         #  Handle annotations for articles from search results
         if args.annotate or args.show_annotation or args.delete_annotation:
-            manager = AnnotationManager()
-
-            # Annotate article
-            if args.annotate:
-                article_num = args.annotate
-                if 1 <= article_num <= len(results):
-                    article = results[article_num - 1]
-
-                    # Collect annotation data
-                    tags_list = None
-                    if args.tags:
-                        tags_list = [t.strip() for t in args.tags.split(',')]
-
-                    # Add annotation
-                    article_id = manager.annotate(
-                        article=article,
-                        comment=args.comment if hasattr(args, 'comment') and args.comment else None,
-                        rating=args.rating if hasattr(args, 'rating') and args.rating else None,
-                        tags=tags_list,
-                        read_status=args.read_status if hasattr(args, 'read_status') and args.read_status else None,
-                        priority=args.priority if hasattr(args, 'priority') and args.priority else None
-                    )
-
-                    print(f"\nAnnotation saved for article #{article_num}: {article.get('title', 'No title')[:60]}...")
-
-                    # Show the annotation
-                    annotation = manager.get_annotation(article_id)
-                    if annotation:
-                        display_annotation(annotation, article_id)
-                else:
-                    print(f"Error: Article #{article_num} is out of range (1-{len(results)})")
-
-            # Show annotation
-            if args.show_annotation:
-                article_num = args.show_annotation
-                if 1 <= article_num <= len(results):
-                    article = results[article_num - 1]
-                    annotation = manager.get_annotation_for_article(article)
-
-                    if annotation:
-                        article_id = manager._get_article_id(article)
-                        display_annotation(annotation, article_id)
-                    else:
-                        print(f"\nNo annotation found for article #{article_num}")
-                        print(f"Add annotation with: lixplore --annotate {article_num} --rating 5 --tags 'important'")
-                else:
-                    print(f"Error: Article #{article_num} is out of range (1-{len(results)})")
-
-            # Delete annotation
-            if args.delete_annotation:
-                article_num = args.delete_annotation
-                if 1 <= article_num <= len(results):
-                    article = results[article_num - 1]
-                    article_id = manager._get_article_id(article)
-
-                    if manager.remove_annotation(article_id):
-                        print(f"Annotation deleted for article #{article_num}")
-                    else:
-                        print(f"No annotation found for article #{article_num}")
-                else:
-                    print(f"Error: Article #{article_num} is out of range (1-{len(results)})")
+            _handle_annotations(args, results)
 
     else:
         print("No results found.")

@@ -68,7 +68,11 @@ def _post(url: str, retries: int = 3, **kwargs) -> requests.Response:
     kwargs.setdefault("timeout", 30)
     method = kwargs.pop("method", "POST")
     for attempt in range(retries):
-        resp = requests.request(method, url, **kwargs)
+        try:
+            resp = requests.request(method, url, **kwargs)
+        except requests.RequestException as e:
+            # requests puts the URL in its messages, and webhook/bot URLs hold the secret
+            raise RuntimeError(f"network error ({type(e).__name__})") from None
         if resp.status_code == 429 and attempt < retries - 1:
             wait = resp.headers.get("Retry-After") or 5
             try:

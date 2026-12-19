@@ -9,7 +9,6 @@ Similar to OpenBB Terminal experience.
 import cmd
 import shlex
 import sys
-from typing import List, Dict, Optional
 
 # Use centralized Rich detection
 from lixplore.utils.rich_check import RICH_AVAILABLE as _RICH_CHECK
@@ -18,9 +17,6 @@ RICH_AVAILABLE = _RICH_CHECK
 
 if RICH_AVAILABLE:
     from rich.console import Console
-    from rich.table import Table
-    from rich.panel import Panel
-    from rich import print as rprint
 
 
 class LixploreShell(cmd.Cmd):
@@ -262,7 +258,7 @@ class LixploreShell(cmd.Cmd):
                 print(f"[{i}] {info.get('title', 'No title')}")
 
                 if annotation.get('rating'):
-                    stars = '' * annotation['rating']
+                    stars = '*' * annotation['rating']
                     print(f"    Rating: {stars} ({annotation['rating']}/5)")
 
                 if annotation.get('tags'):
@@ -382,7 +378,7 @@ class LixploreShell(cmd.Cmd):
 
             # Annotate
             manager = self._get_annotation_manager()
-            article_id = manager.annotate(
+            manager.annotate(
                 article,
                 comment=comment,
                 rating=rating,
@@ -394,7 +390,7 @@ class LixploreShell(cmd.Cmd):
             print(f"\nArticle #{num} annotated successfully!")
             print(f"  Title: {article.get('title', 'No title')[:60]}...")
             if rating:
-                print(f"  Rating: {'' * rating}")
+                print(f"  Rating: {'*' * rating}")
             if tags:
                 print(f"  Tags: {', '.join(tags)}")
             if comment:
@@ -482,7 +478,7 @@ class LixploreShell(cmd.Cmd):
             print("Rating Distribution:")
             for rating in sorted(stats['by_rating'].keys(), reverse=True):
                 count = stats['by_rating'][rating]
-                stars = '' * rating
+                stars = '*' * rating
                 bar = '█' * count
                 print(f"  {stars} ({rating}): {bar} {count}")
             print()
@@ -499,12 +495,12 @@ class LixploreShell(cmd.Cmd):
                 print(f"  {priority.title()}: {count}")
             print()
 
-        print(f"Comments:")
+        print("Comments:")
         print(f"  Articles with comments: {stats['with_comments']}")
         print(f"  Total comments: {stats['total_comments']}")
         print()
 
-        print(f"Tags:")
+        print("Tags:")
         print(f"  Unique tags: {stats['total_tags']}")
         if stats.get('unique_tags'):
             print(f"  Tags: {', '.join(stats['unique_tags'][:10])}")

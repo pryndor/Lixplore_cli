@@ -15,12 +15,10 @@ import xml.etree.ElementTree as ET
 from lixplore.utils.citations import split_author_name
 from xml.dom import minidom
 
-try:
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill, Alignment
-    XLSX_AVAILABLE = True
-except ImportError:
-    XLSX_AVAILABLE = False
+import importlib.util
+
+# openpyxl is imported only when an Excel file is written: it is slow to import
+XLSX_AVAILABLE = importlib.util.find_spec("openpyxl") is not None
 
 
 # Default export directory: ./exports in the folder lixplore is run from.
@@ -426,6 +424,8 @@ def export_to_xlsx(results: List[Dict], filename: str = None, fields: List[str] 
     if not XLSX_AVAILABLE:
         print("Error: openpyxl is not installed. Install it with: pip install openpyxl")
         return None
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
 
     if not results:
         print("No results to export.")

@@ -366,7 +366,7 @@ def resolve_all_dois(results: List[Dict]) -> List[Dict]:
         # Rate limiting
         time.sleep(RATE_LIMIT_DELAY)
 
-    print(f"DOI resolution complete:")
+    print("DOI resolution complete:")
     print(f"  - Validated: {validated_count} existing DOIs")
     print(f"  - Found: {found_count} missing DOIs")
 

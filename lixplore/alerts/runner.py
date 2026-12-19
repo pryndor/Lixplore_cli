@@ -236,6 +236,8 @@ def main(argv=None) -> int:
     parser.add_argument("--hour", type=int, default=8, choices=range(24), metavar="0-23",
                         help="schedule: local hour to run (default: 8)")
     args = parser.parse_args(argv)
+    from lixplore.utils.console import configure_stdio
+    configure_stdio()
 
     if args.mode == "init":
         return cmd_init(args.env_file, args.force)

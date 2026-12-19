@@ -6,8 +6,6 @@ Provides guided workflows for common tasks.
 Helps new users navigate the tool without memorizing flags.
 """
 
-import sys
-from typing import Optional
 
 
 def get_input(prompt: str, default: str = None) -> str:
@@ -181,7 +179,7 @@ def annotate_workflow(shell=None):
         shell.onecmd(command)
     else:
         print("Execute this command:")
-        print(f"  (Search first, then annotate)")
+        print("  (Search first, then annotate)")
 
 
 def view_annotations_workflow(shell=None):
@@ -234,7 +232,7 @@ def export_workflow(shell=None):
     format_map = {1: "markdown", 2: "json", 3: "csv"}
     export_format = format_map[choice]
 
-    print(f"\nYour annotations will be exported to:")
+    print("\nYour annotations will be exported to:")
     print(f"   lixplore_annotations_{export_format}")
     print()
 
@@ -244,7 +242,7 @@ def export_workflow(shell=None):
 
     command = f"export {export_format}"
 
-    print(f"\n🚀 Exporting...\n")
+    print("\n🚀 Exporting...\n")
 
     # Execute if in shell mode
     if shell:
@@ -272,7 +270,7 @@ def pdf_workflow(shell=None):
     use_scihub = confirm("Use SciHub as fallback?", default=False)
 
     # Build command
-    print(f"\nTo download PDFs, use this command:")
+    print("\nTo download PDFs, use this command:")
     scihub_flag = " --use-scihub" if use_scihub else ""
     print(f"  lixplore --download-pdf --pdf-numbers {article_nums}{scihub_flag}")
     print("\nNote: This feature requires running from terminal, not shell mode yet")

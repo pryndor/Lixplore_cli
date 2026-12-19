@@ -5,7 +5,7 @@ Turns alert results into Telegram, email (HTML + text) and Markdown digests.
 import html
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 SOURCE_LABELS = {
     "pubmed": "PubMed", "europepmc": "EuropePMC", "arxiv": "arXiv",

@@ -168,7 +168,7 @@ def _setup(_rest):
             raise AIError(f"{info.label} needs an API key (or set {info.key_env}).")
 
     if info.kind != "anthropic" and (info.local or not info.base_url):
-        url = _ask(f"Endpoint URL", config.base_url(name))
+        url = _ask("Endpoint URL", config.base_url(name))
         if not url:
             raise AIError("An endpoint URL is needed for this provider.")
         config.save_provider_settings(name, base_url=url.rstrip("/"))

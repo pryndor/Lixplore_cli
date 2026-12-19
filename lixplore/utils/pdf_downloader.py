@@ -99,61 +99,40 @@ def set_scihub_mirror(mirror_url: str):
     print(f"SciHub mirror configured: {mirror_url}")
 
 
+_WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                     *(f"LPT{i}" for i in range(1, 10))}
+
+
 def sanitize_filename(filename: str) -> str:
-    """
-    Sanitize filename for filesystem.
-
-    Args:
-        filename: Original filename
-
-    Returns:
-        Sanitized filename
-    """
-    # Remove invalid characters
-    filename = re.sub(r'[<>:"/\\|?*]', '', filename)
-    # Limit length
-    filename = filename[:200]
-    # Remove leading/trailing spaces and dots
-    filename = filename.strip('. ')
-    return filename if filename else "article"
+    """A file name that is valid on Windows, macOS and Linux."""
+    filename = re.sub(r'[<>:"/\\|?*]', '', re.sub(r'[\x00-\x1f]', ' ', filename))
+    filename = re.sub(r'\s+', ' ', filename)[:200].strip('. ')
+    stem = filename.split('.', 1)[0].upper()
+    if stem in _WINDOWS_RESERVED:
+        filename = "_" + filename
+    return filename or "article"
 
 
 def download_pdf_from_url(url: str, output_path: str, timeout: int = 30) -> bool:
-    """
-    Download PDF from URL.
-
-    Args:
-        url: PDF URL
-        output_path: Output file path
-        timeout: Request timeout in seconds
-
-    Returns:
-        True if successful, False otherwise
-    """
+    """Save the PDF at url to output_path. Anything that is not a PDF is rejected."""
     try:
-        headers = {'User-Agent': USER_AGENT}
-        response = requests.get(url, headers=headers, timeout=timeout, stream=True)
-        response.raise_for_status()
-
-        # Check if response is actually a PDF
-        content_type = response.headers.get('content-type', '').lower()
-        if 'pdf' not in content_type and 'application/octet-stream' not in content_type:
-            # Check first few bytes for PDF signature
-            first_bytes = response.content[:4]
-            if first_bytes != b'%PDF':
+        with requests.get(url, headers={'User-Agent': USER_AGENT}, timeout=timeout, stream=True) as response:
+            response.raise_for_status()
+            chunks = response.iter_content(chunk_size=65536)
+            first = next((c for c in chunks if c), b"")
+            # Servers also answer with HTML error or login pages labelled as PDF
+            if not first.lstrip()[:5].startswith(b'%PDF'):
                 return False
-
-        # Download file
-        with open(output_path, 'wb') as f:
-            for chunk in response.iter_content(chunk_size=8192):
-                f.write(chunk)
-
+            with open(output_path, 'wb') as f:
+                f.write(first)
+                for chunk in chunks:
+                    f.write(chunk)
         return True
-
-    except Exception as e:
-        # Clean up partial download
-        if os.path.exists(output_path):
-            os.remove(output_path)
+    except (requests.RequestException, OSError):
+        try:
+            os.remove(output_path)  # partial download
+        except OSError:
+            pass
         return False
 
 
@@ -450,8 +429,8 @@ def download_multiple_pdfs(articles: List[Dict], article_numbers: List[int] = No
         if scihub_mirror:
             print(f"   Using SciHub mirror: {scihub_mirror}")
         else:
-            print(f"   SciHub not configured, will skip SciHub downloads")
-            print(f"   Configure with: lixplore --set-scihub-mirror <url>")
+            print("   SciHub not configured, will skip SciHub downloads")
+            print("   Configure with: lixplore --set-scihub-mirror <url>")
 
     print("")
 
@@ -503,12 +482,11 @@ def get_pdf_link(article: Dict) -> Optional[str]:
     # Try arXiv
     arxiv_id = article.get('arxiv_id')
     if not arxiv_id:
-        # Try to extract from URL (e.g., http://arxiv.org/abs/2306.04338v1)
-        url = article.get('url', '')
-        if 'arxiv.org' in url:
-            match = re.search(r'arxiv\.org/abs/([0-9]+\.[0-9]+(?:v[0-9]+)?)', url)
-            if match:
-                arxiv_id = match.group(1)
+        # From the URL: arxiv.org/abs/2306.04338v1, /pdf/2306.04338, /abs/hep-th/9901001
+        match = re.search(r'arxiv\.org/(?:abs|pdf)/([a-z\-]+(?:\.[A-Z]{2})?/\d{7}|\d{4}\.\d{4,5})',
+                          str(article.get('url') or ''))
+        if match:
+            arxiv_id = match.group(1)
 
     if arxiv_id:
         # Remove version suffix for PDF URL (e.g., 2306.04338v1 -> 2306.04338)
@@ -528,24 +506,20 @@ def get_pdf_link(article: Dict) -> Optional[str]:
     return None
 
 
+def _safe_pdf_link(article: Dict) -> Optional[str]:
+    try:
+        return get_pdf_link(article)
+    except Exception:  # one odd record must not lose the other links
+        return None
+
+
 def get_pdf_links_batch(articles: List[Dict]) -> Dict[int, str]:
-    """
-    Get PDF links for multiple articles efficiently.
-
-    Args:
-        articles: List of article dictionaries
-
-    Returns:
-        Dictionary mapping article index to PDF URL
-    """
-    pdf_links = {}
-
-    for i, article in enumerate(articles):
-        pdf_url = get_pdf_link(article)
-        if pdf_url:
-            pdf_links[i] = pdf_url
-
-    return pdf_links
+    """PDF links for several articles, looked up a few at a time. Returns {index: url}."""
+    from concurrent.futures import ThreadPoolExecutor
+    # Three at once keeps within NCBI's limit of 3 requests a second without an API key
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        urls = list(pool.map(_safe_pdf_link, articles))
+    return {i: url for i, url in enumerate(urls) if url}
 
 
 if __name__ == "__main__":
