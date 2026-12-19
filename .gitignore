@@ -122,3 +122,29 @@ scripts/
 *.corrupt-*
 Lixplore_PDFs/
 lixplore_citations_*.*
+
+# Packaging build output (dpkg-buildpackage, makepkg)
+*.deb
+*.buildinfo
+*.changes
+.pybuild/
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.substvars
+debian/*.debhelper.log
+debian/lixplore-cli/
+/src/
+/pkg/
+*.pkg.tar.*
+
+# Local secrets and environment files (only the packaged example is tracked)
+.env.*
+*.pem
+*.key
+token.txt
+
+# Editors and OS
+desktop.ini
+.history/
+*.code-workspace

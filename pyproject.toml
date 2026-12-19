@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lixplore-cli"
-version = "1.2.4"
-description = "Unix-inspired CLI for searching PubMed, arXiv, Crossref, DOAJ and Europe PMC, with deduplication, 8 export formats and scheduled paper alerts"
+version = "1.3.0"
+description = "Unix-inspired CLI for searching PubMed, arXiv, Crossref, DOAJ and Europe PMC, with deduplication, 8 export formats, paper alerts, a Telegram bot and optional AI review help"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
@@ -44,6 +44,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
@@ -72,11 +73,10 @@ all = [
     "anthropic>=0.70,<1; python_version < '3.10'",
 ]
 dev = [
-    "pytest>=6.0",
-    "pytest-cov",
-    "black",
-    "flake8",
-    "mypy",
+    "pytest>=7.0",
+    "ruff",
+    "build",
+    "twine",
 ]
 
 [project.urls]
@@ -99,4 +99,4 @@ lixplore = ["py.typed"]
 "lixplore.templates" = ["*.json"]
 
 [tool.setuptools.data-files]
-"share/man/man1" = ["docs/lixplore.1"]
+"share/man/man1" = ["docs/lixplore.1", "docs/lixplore-alerts.1", "docs/lixplore-bot.1"]

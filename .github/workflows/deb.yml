@@ -20,7 +20,8 @@ jobs:
         apt-get update -qq
         apt-get install -y -qq --no-install-recommends \
           build-essential debhelper dh-python pybuild-plugin-pyproject \
-          python3-all python3-setuptools python3-wheel lintian ca-certificates
+          python3-all python3-setuptools python3-wheel lintian ca-certificates \
+          python3-pytest python3-biopython python3-requests python3-openpyxl python3-rich
 
     - uses: actions/checkout@v7
 
@@ -72,7 +73,10 @@ jobs:
         lixplore --check-tui
         lixplore --list-templates
         lixplore-alerts --help
-        man -w lixplore || test -f /usr/share/man/man1/lixplore.1.gz
+        lixplore-bot --help
+        for page in lixplore lixplore-alerts lixplore-bot; do
+          man -w $page || test -f /usr/share/man/man1/$page.1.gz
+        done
         cd "$(mktemp -d)"
         lixplore -x -q "neural networks" -m 2 -X csv
         ls exports/csv/

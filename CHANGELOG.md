@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-19
+
 ### Added
 - Opt-in AI help for literature reviews. Providers: Anthropic (official SDK, `[ai]` extra,
   default model `claude-opus-5-5`), OpenAI, Gemini, Mistral, Cohere, Azure OpenAI, OpenRouter,
@@ -36,6 +38,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Alerts include searches added with `/subscribe`
 - `LIXPLORE_AI_PROVIDER` / `LIXPLORE_AI_MODEL` choose an AI provider without `--ai use`;
   `ZOTERO_API_KEY` / `ZOTERO_USER_ID` configure Zotero without `--configure-zotero`
+- Rich TUI redesigned (used without Textual 4, or with `LIXPLORE_TUI=rich`): full-screen
+  screens for Search, Results with a preview pane, Article, Library, Statistics, History, Settings
+  and Help; filter, sort, multi-select, quick 1-5 ratings, open in browser, export to all 8
+  formats, citations, free PDF links, re-run history. Settings screen with 7 themes, ASCII
+  symbols, columns, page size, preview and search defaults, saved in `~/.lixplore/rich_tui.json`;
+  honours `NO_COLOR`
+
+- `lixplore-alerts(1)` and `lixplore-bot(1)` man pages; `--install-man` installs all three
+- Debian package runs the offline tests while building and suggests `python3-anthropic`
+
+### Changed
+- Faster start: `lixplore --version` and `--help` no longer load the export, source and Excel
+  modules (about 5x faster)
+- Clickable terminal links only where the terminal supports them (not when output is redirected,
+  not in the old Windows console)
+- `requirements.txt` matches `pyproject.toml` (the unused `litstudy` was removed); the `dev`
+  extra installs pytest, ruff, build and twine
+- Documentation site: new home, installation, export, annotations and AI pages
+
+### Fixed
+- After a search, `--stat`, `--download-pdf`, `--add-to-zotero`, `--export-for-mendeley`, `-i`,
+  `-R`, `--annotate` and history were skipped and "No results found." was printed (wrong
+  indentation in the AI changes; never released)
+- `--annotate`, `--show-annotation` and `--delete-annotation` on their own use the last search
+- Ratings printed as empty stars
+- Review windows (`-R`): no shell injection through article text; work on Windows (new console),
+  macOS and more Linux terminals (kitty, alacritty, wezterm, foot); fall back to printing
+- PDF downloads: check the file is a PDF, remove partial files, safe file names on Windows
+  (reserved names such as `CON`), arXiv IDs from `/pdf/` links and old-style IDs; PDF links for a
+  page are looked up in parallel
+- UTF-8 output on Windows consoles and redirected output for `lixplore-alerts` and `lixplore-bot`
+- Bot and webhook errors no longer include the request URL, which holds the token
+- Rich TUI keys on Windows (arrow keys used to need Enter), Home/End/PgUp/PgDn everywhere, and
+  non-ASCII letters typed in it
+- Annotation search listed an article twice when both a note and a tag matched
+- PubMed years from dates such as "Winter 2001-2002"; config files read as UTF-8 on Windows
 
 ## [1.2.4] - 2026-11-30
 

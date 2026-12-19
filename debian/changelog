@@ -1,3 +1,13 @@
+lixplore-cli (1.3.0-1) unstable; urgency=medium
+
+  * New upstream release: Telegram bot (lixplore-bot), optional AI review
+    help, redesigned Rich TUI, Windows and macOS fixes.
+  * Run the offline test suite during the build.
+  * Install lixplore-alerts(1) and lixplore-bot(1) man pages.
+  * Suggest python3-anthropic and python3-keyring.
+
+ -- Balasubramanian Periannan <balathepharmacist@gmail.com>  Sat, 19 Dec 2026 12:00:00 +0530
+
 lixplore-cli (1.2.4-1) unstable; urgency=medium
 
   * New upstream release: lixplore --update, arXiv query and rate-limit

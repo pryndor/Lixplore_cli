@@ -1,7 +1,9 @@
 #!/usr/bin/make -f
 
-# Upstream has no test suite; the smoke tests need network access.
-export PYBUILD_DISABLE=test
+# The offline unit tests in tests/ run during the build (skip with
+# DEB_BUILD_OPTIONS=nocheck); they need no network access.
+export PYBUILD_TEST_PYTEST=1
+export PYBUILD_TEST_ARGS={dir}/tests -q
 
 %:
 	dh $@ --buildsystem=pybuild
