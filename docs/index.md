@@ -1,117 +1,74 @@
-# Lixplore_cli - Academic Literature Explorer
+# Lixplore
 
-**Fast, lightweight, multi-source academic literature search and export tool for researchers.**
-
----
-
-## Overview
-
-Lixplore is a powerful command-line tool designed for researchers, students, and academics who need to search, filter, export, and manage academic literature from multiple sources.
-
-### Key Features
-
-**Multi-Source Search**  
-Search across 5 major academic databases simultaneously:
-
-- PubMed (biomedical literature)
-- arXiv (preprints in physics, math, CS, etc.)
-- Crossref (DOI database with 130M+ records)
-- DOAJ (Directory of Open Access Journals)
-- EuropePMC (life sciences literature)
-
-**10+ Export Formats**  
-Export your results in any format you need:
-
-- Citation formats: BibTeX, RIS, EndNote (Tagged & XML)
-- Data formats: CSV, Excel (XLSX), JSON, XML
-- Citations: APA, MLA, Chicago, Harvard, Vancouver, IEEE
-
-**Powerful Annotation System**  
-Organize your research with:
-
-- 5-star ratings
-- Custom tags
-- Comments and notes
-- Priority levels
-- Read status tracking
-- Full-text search across annotations
-
-**Interactive Modes**  
-Browse results interactively with:
-
-- Simple TUI for quick browsing
-- Enhanced TUI with advanced features
-- Wizard mode for guided searches
-- Shell mode for multiple commands
-
-**PDF Management**  
-Access open access literature:
-
-- Automatic detection of open access PDFs
-- Clickable PDF links in terminal
-- Bulk PDF download
-- SciHub integration (optional)
-- Organized file storage
-
----
-
-## Quick Start
-
-### Installation
+**Search PubMed, Europe PMC, arXiv, Crossref and DOAJ from one command, then filter, annotate, cite and export the results. Get new papers by email or Telegram, ask a Telegram bot for papers from your phone, and let an AI model of your choice help with screening.**
 
 ```bash
-pip install lixplore-cli
-```
-
-### Basic Search
-
-```bash
-# Search PubMed for cancer research
-lixplore -P -q "cancer treatment" -m 50
-
-# Search all sources with deduplication
-lixplore -A -q "machine learning" -m 50 -D
-
-# Interactive browsing
-lixplore -P -q "CRISPR" -m 50 -i
-```
-
-### Export Results
-
-```bash
-# Export to Excel
-lixplore -P -q "research topic" -m 100 -X xlsx -o results.xlsx
-
-# Export to BibTeX
-lixplore -P -q "neuroscience" -m 100 -X bibtex -o references.bib
-
-# Export to JSON
-lixplore -A -q "climate change" -m 200 -D -X json -o data.json
+pipx install lixplore-cli
+lixplore -A -q "semaglutide AND obesity" -m 20 -D -X bibtex
 ```
 
 ---
 
-## Why Lixplore?
+## What it does
 
-**For Researchers**: Search multiple databases in one command, stay organized with annotations, automate daily monitoring
+| | |
+|---|---|
+| **Search five sources at once** | PubMed, Europe PMC, arXiv, Crossref and DOAJ, with Boolean queries (`AND`, `OR`, `NOT`, quotes, brackets), author and DOI search, date limits and duplicate removal across sources. [Search](guide/search-sources.md) |
+| **Filter and sort** | Year ranges, newest/oldest/journal/author order, metadata enrichment from Crossref, PubMed and arXiv. [Filtering](guide/filtering.md) |
+| **Export everywhere** | CSV, Excel, JSON, BibTeX, RIS, EndNote tagged and XML, generic XML; APA, MLA, Chicago and IEEE citations; Zotero and Mendeley; journal templates and saved profiles. [Export](guide/export.md) |
+| **Annotate** | Ratings, tags, notes, read status and priority, kept across searches and exportable. [Annotations](guide/annotations.md) |
+| **Read in the terminal** | A full-screen TUI (Textual), or a lighter Rich TUI with themes and settings. [Interactive modes](guide/interactive.md) |
+| **Free PDFs** | Open-access PDFs from PubMed Central, arXiv and Unpaywall. [PDFs](guide/pdf.md) |
+| **Paper alerts** | New papers for your saved searches by email, Telegram, Discord, Slack, Teams, ntfy and more, run free by GitHub Actions or by your computer. [Alerts](guide/alerts.md) |
+| **Telegram bot** | Send `/search ...` from your phone and get results, abstracts, exports and PDFs back in the chat. [Telegram bot](guide/telegram-bot.md) |
+| **AI review help (opt-in)** | Turn a question into queries, screen titles and abstracts with reasons, rank, summarise and ask questions, with a local or hosted model. [AI](advanced/ai-integration.md) |
 
-**For Students**: Quick literature reviews, citation management, find open access PDFs
-
-**For Data Scientists**: API access via JSON export, AI integration, batch processing
+Nothing is sent anywhere except the searches you run, and to an AI provider only when you use an `--ai-*` option.
 
 ---
 
-## Documentation
+## Install
 
-- [Installation Guide](getting-started/installation.md)
-- [Quick Start](getting-started/quickstart.md)
-- [Complete Flag Reference](reference/flags-overview.md)
-- [Examples & Use Cases](examples/workflows.md)
+| System | Command |
+|---|---|
+| Any (recommended) | `pipx install lixplore-cli` |
+| macOS / Linux with Homebrew | `brew install pryndor/lixplore/lixplore-cli` |
+| Arch Linux (AUR) | `yay -S lixplore-cli` |
+| Debian / Ubuntu | download `lixplore-cli_*_all.deb` from the [latest release](https://github.com/pryndor/Lixplore_cli/releases/latest), then `sudo apt install ./lixplore-cli_*_all.deb` |
+| Windows | `py -m pip install --user pipx`, `py -m pipx install lixplore-cli` |
+
+Details, extras (`[tui]`, `[ai]`) and troubleshooting: [Installation](getting-started/installation.md).
 
 ---
 
-**Ready to Get Started?**
+## Ten commands to start
 
-Install now: `pip install lixplore-cli`
+```bash
+lixplore -P -q "cancer immunotherapy" -m 10              # PubMed
+lixplore -s PEX -q "CRISPR AND delivery" -m 20 -D         # three sources, duplicates removed
+lixplore -P -q "aspirin" -d 2020 2025 --sort newest -a   # year range, newest first, abstracts
+lixplore -P -au "Smith J" -m 10                          # by author
+lixplore -A -q "long covid" -m 50 -D -X xlsx,bibtex      # export two formats
+lixplore -P -q "metformin" -m 20 -c apa                  # APA citations
+lixplore --annotate 3 --rating 5 --tags methods          # annotate result 3 of the last search
+lixplore --tui                                           # full-screen interface
+lixplore --alerts init                                   # set up paper alerts
+lixplore --bot setup                                     # set up the Telegram bot
+```
 
-View all documentation in the menu above.
+`man lixplore` (or `lixplore --help`) lists every option. On a pip or pipx install, run `lixplore --install-man` once to install the man pages.
+
+---
+
+## Where files go
+
+| Path | What |
+|---|---|
+| `./exports/<format>/` | exports, citations, AI answers (`exports/ai/`) |
+| `~/.lixplore_annotations.json` | annotations |
+| `~/.lixplore_history.json` | search history |
+| `~/.lixplore/config.json` | PubMed email and API key |
+| `~/.lixplore/rich_tui.json` | Rich TUI settings |
+| `~/.lixplore_cache/` | cache, pruned after 7 days |
+
+Source code, issues and releases: [github.com/pryndor/Lixplore_cli](https://github.com/pryndor/Lixplore_cli).

@@ -7,6 +7,10 @@ repo_name: pryndor/Lixplore_cli
 repo_url: https://github.com/pryndor/Lixplore_cli
 edit_uri: edit/main/docs/
 
+exclude_docs: |
+  README.md
+  lixplore.md
+
 theme:
   name: material
   palette:

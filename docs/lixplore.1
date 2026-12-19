@@ -846,6 +846,10 @@ Cache, pruned of entries older than 7 days at each start.
 .I ~/.lixplore_history.json
 Search history (\fB\-H\fR).
 .TP
+.I ~/.lixplore/rich_tui.json
+Settings of the Rich TUI (theme, columns, preview, page size, default sources),
+changed in its Settings screen.
+.TP
 .I ~/.lixplore_annotations.json
 Annotations. If it becomes unreadable it is moved aside as
 \fI.lixplore_annotations.json.corrupt\-DATE\fR instead of being overwritten.
@@ -920,6 +924,13 @@ and how long \fB\-\-bot once\fR keeps answering.
 .BR LIXPLORE_ANNOTATIONS_FILE ", " LIXPLORE_HISTORY_FILE
 Other annotation and history files for the bot (used on GitHub Actions).
 .TP
+.B LIXPLORE_TUI
+\fBrich\fR opens the Rich TUI with \fB\-\-tui\fR and \fB\-i\fR even when
+Textual is installed.
+.TP
+.B NO_COLOR
+Turns colours off in the Rich TUI.
+.TP
 .BR LIXPLORE_AI_PROVIDER ", " LIXPLORE_AI_MODEL
 AI provider and model to use when none is saved with \fBlixplore \-\-ai use\fR.
 .TP
@@ -949,8 +960,10 @@ Documentation: https://pryndor.github.io/Lixplore_cli/
 Report bugs at https://github.com/pryndor/Lixplore_cli/issues
 
 .SH SEE ALSO
-\fBlixplore\-alerts\fR (the same as \fBlixplore \-\-alerts\fR),
-\fBlixplore\-bot\fR (the same as \fBlixplore \-\-bot\fR),
+.BR lixplore-alerts (1)
+(the same as \fBlixplore \-\-alerts\fR),
+.BR lixplore-bot (1)
+(the same as \fBlixplore \-\-bot\fR),
 .BR pip (1),
 .BR pipx (1)
 .PP

@@ -1,283 +1,129 @@
 # Installation
 
-## ⚠️ Prerequisites
+Lixplore needs **Python 3.9 or newer** (`python3 --version`). Every method below installs three commands: `lixplore`, `lixplore-alerts` and `lixplore-bot`.
 
-Before installing Lixplore, ensure you have:
+## Choose a method
 
-### 1. Python (Version 3.9 or Higher)
+### pipx (recommended, any system)
 
-Check your Python version:
-
-```bash
-python --version
-# or
-python3 --version
-```
-
-If Python is not installed or too old:
-- **Windows**: Download from [python.org](https://www.python.org/downloads/)
-- **Mac**: `brew install python3` or download from python.org
-- **Linux**: `sudo apt install python3 python3-pip` (Ubuntu/Debian)
-
-### 2. pip (Python Package Manager)
-
-Check if pip is installed:
+pipx installs Lixplore in its own environment, so it never conflicts with other Python packages.
 
 ```bash
-pip --version
-# or
-pip3 --version
+# Install pipx first if needed
+#   Arch: sudo pacman -S python-pipx    Debian/Ubuntu: sudo apt install pipx
+#   Fedora: sudo dnf install pipx       macOS: brew install pipx
+pipx install lixplore-cli               # core
+pipx install "lixplore-cli[tui]"        # + full-screen TUI (Textual) and Rich TUI
+pipx install "lixplore-cli[all]"        # + TUI + Anthropic SDK for AI
+pipx ensurepath                         # once, if 'lixplore' is not found
 ```
 
-Usually comes with Python. If missing:
-```bash
-python -m ensurepip --upgrade
-```
-
-### 3. **Windows Only**: Microsoft C++ Build Tools
-
-**⚠️ IMPORTANT FOR WINDOWS USERS:**
-
-If you're on Windows, you need Microsoft C++ Build Tools to avoid installation errors:
-
-**Option A: Build Tools Only (Recommended - ~6GB)**
-1. Download: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-2. Run the installer
-3. Select **"Desktop development with C++"**
-4. Click Install
-5. **Restart your computer** after installation
-
-**Option B: Full Visual Studio (~20GB)**
-1. Download: [Visual Studio Community](https://visualstudio.microsoft.com/downloads/)
-2. During installation, select **"Desktop development with C++"** workload
-3. Restart your computer after installation
-
-> **Why is this needed?** The `gensim` package (a dependency of `litstudy`) requires C++ compilation on Windows. This is a one-time setup.
-
----
-
-## Installation Methods
-
-### macOS: Homebrew
-
-On a Mac (Apple Silicon or Intel), Homebrew installs Lixplore with its own Python and the full-screen TUI:
+### Homebrew (macOS and Linux)
 
 ```bash
 brew install pryndor/lixplore/lixplore-cli
-lixplore --help
 ```
 
-Upgrade with `brew update && brew upgrade lixplore-cli`. No other prerequisites are needed.
+Includes the TUIs.
 
-### Method 1: Install from PyPI (Recommended)
-
-This is the simplest and recommended method:
+### Arch Linux (AUR)
 
 ```bash
-pip install lixplore-cli
+yay -S lixplore-cli          # or paru -S lixplore-cli
 ```
 
-**On Windows (after installing C++ Build Tools):**
+Includes the TUIs and the Anthropic SDK.
+
+### Debian and Ubuntu (.deb)
+
+Download `lixplore-cli_<version>-1_all.deb` from the [latest release](https://github.com/pryndor/Lixplore_cli/releases/latest), then:
+
 ```bash
-pip install lixplore-cli
+sudo apt install ./lixplore-cli_*_all.deb
 ```
 
-Verify the installation:
+Tested on Debian 12 and 13 and Ubuntu 22.04 and 24.04. `python3-rich` is installed as a recommendation; install `python3-textual` (version 4 or newer, where available) for the full-screen TUI.
+
+### Windows
+
+```powershell
+py -m pip install --user pipx
+py -m pipx ensurepath          # then open a new terminal
+pipx install "lixplore-cli[tui]"
+```
+
+Use Windows Terminal for the best TUI (colours, arrow keys, mouse). Everything also works in PowerShell and cmd.
+
+### pip in a virtual environment
+
+```bash
+python3 -m venv ~/.venvs/lixplore
+source ~/.venvs/lixplore/bin/activate     # Windows: %USERPROFILE%\.venvs\lixplore\Scripts\activate
+pip install "lixplore-cli[tui]"
+```
+
+On Debian, Ubuntu, Arch and Homebrew Python, a plain `pip install` outside a virtual environment is refused (PEP 668). Use pipx or a venv.
+
+### From source
+
+```bash
+git clone https://github.com/pryndor/Lixplore_cli.git
+cd Lixplore_cli
+python3 -m venv venv && source venv/bin/activate
+pip install -e ".[tui,dev]"
+python -m pytest tests -q
+```
+
+## Optional extras
+
+| Extra | Adds | Needed for |
+|---|---|---|
+| `[tui]` | `rich`, `textual` | `lixplore --tui`, `-i` |
+| `[ai]` | `anthropic` | AI with Anthropic models (other AI providers need nothing extra) |
+| `[all]` | both | |
+
+`keyring` is used, when installed, to store AI keys in the system keyring.
+
+## Check the installation
 
 ```bash
 lixplore --version
-lixplore --help
+lixplore --check-tui                      # which TUI will open, and how to fix it
+lixplore -P -q "aspirin" -m 3             # a real search
+lixplore --install-man                    # pip/pipx only: install the man pages
+man lixplore
 ```
 
-### Method 2: Install from Source
-
-For the latest development version or to contribute:
+## Update and uninstall
 
 ```bash
-# Clone the repository
-git clone https://github.com/pryndor/Lixplore_cli.git
-cd Lixplore_cli
-
-# Install in development mode
-pip install -e .
+lixplore --update check       # is a newer version out?
+lixplore --update             # update with the tool you installed it with
 ```
 
-### Method 3: Using pipx (Isolated Installation)
+| Installed with | Uninstall |
+|---|---|
+| pipx | `pipx uninstall lixplore-cli` |
+| Homebrew | `brew uninstall lixplore-cli` |
+| AUR | `sudo pacman -R lixplore-cli` |
+| .deb | `sudo apt remove lixplore-cli` |
+| pip | `pip uninstall lixplore-cli` |
 
-For an isolated installation that doesn't interfere with other Python packages:
-
-```bash
-# Install pipx if you don't have it
-pip install pipx
-pipx ensurepath
-
-# Install lixplore
-pipx install lixplore-cli
-```
-
-## Dependencies
-
-Lixplore automatically installs these core dependencies:
-
-- `biopython` - PubMed/NCBI API access
-- `requests` - HTTP library for API calls
-- `litstudy` - Literature study framework
-- `openpyxl` - Excel file generation
-
-**Optional dependencies:**
-- `rich` - Enhanced TUI mode (install with: `pip install lixplore-cli[all]`)
-
-**Note**: Total installation size is approximately 150-200MB including all dependencies.
-
-## Upgrade
-
-To upgrade to the latest version:
-
-```bash
-pip install --upgrade lixplore-cli
-```
-
-## Uninstall
-
-To remove Lixplore:
-
-```bash
-pip uninstall lixplore-cli
-```
-
-## Verify Installation
-
-After installation, verify it works:
-
-```bash
-# Check version and help
-lixplore --help
-
-# Run a simple test search
-lixplore -P -q "test" -m 5
-```
+Your annotations, history and settings stay in your home folder (see [Home](../index.md#where-files-go)).
 
 ## Troubleshooting
 
-### ❌ Error: "Failed to build gensim" (Windows)
+**`lixplore: command not found`**
+: Run `pipx ensurepath` and open a new terminal. With pip `--user`, add `~/.local/bin` (Linux), `~/Library/Python/3.x/bin` (macOS) or `%APPDATA%\Python\Python3x\Scripts` (Windows) to `PATH`.
 
-This is the most common error on Windows:
+**`error: externally-managed-environment`**
+: Your system Python is managed by the OS. Use pipx or a virtual environment (above).
 
-**Error Message:**
-```
-Building wheel for gensim (pyproject.toml) ... error
-Failed to build gensim
-error: Microsoft Visual C++ 14.0 or greater is required
-```
+**`lixplore --tui` opens the simpler Rich TUI**
+: Textual 4 or newer is missing. Run `lixplore --check-tui`; it prints the exact fix for how you installed Lixplore.
 
-**Solution 1 (Recommended):**
-1. Install Microsoft C++ Build Tools (see Prerequisites section above)
-2. **Restart your terminal/PowerShell completely**
-3. Try installing again:
-   ```bash
-   pip install lixplore-cli
-   ```
+**Strange characters on Windows**
+: Use Windows Terminal, or run `chcp 65001` first. Lixplore writes UTF-8 and replaces characters the console cannot show.
 
-**Solution 2 (Alternative):**
-```bash
-# Upgrade pip and try installing gensim first
-pip install --upgrade pip setuptools wheel
-pip install gensim --no-cache-dir
-pip install lixplore-cli
-```
-
-**Solution 3 (If still failing):**
-```bash
-# Install from pre-built wheels
-pip install --only-binary :all: gensim
-pip install lixplore-cli
-```
-
-**Still having issues?** Report at: https://github.com/pryndor/Lixplore_cli/issues
-
----
-
-### ❌ Error: "command 'pip' not found"
-
-**Solution:**
-```bash
-# Try pip3 instead
-pip3 install lixplore-cli
-
-# Or use Python module syntax
-python -m pip install lixplore-cli
-# or
-python3 -m pip install lixplore-cli
-```
-
----
-
-### ❌ Error: "command 'lixplore' not found" (After Installation)
-
-**On Linux/macOS:**
-```bash
-# Add pip's bin directory to PATH
-export PATH=$PATH:~/.local/bin
-
-# Make it permanent
-echo 'export PATH=$PATH:~/.local/bin' >> ~/.bashrc
-source ~/.bashrc
-```
-
-**On Windows:**
-- The Scripts directory should be in PATH automatically
-- If not, add: `C:\Users\YourName\AppData\Local\Programs\Python\Python3X\Scripts`
-
----
-
-### ❌ Error: Permission denied
-
-**On Linux/Mac:**
-```bash
-# Install for current user only (no sudo needed)
-pip install --user lixplore-cli
-```
-
-**On Windows:**
-- Right-click Command Prompt → "Run as administrator"
-- Then run: `pip install lixplore-cli`
-
----
-
-### ❌ Error: Python version too old
-
-Check your Python version:
-
-```bash
-python3 --version
-```
-
-If it's below 3.9, you need to upgrade Python:
-- **Windows**: Download from [python.org](https://www.python.org/downloads/)
-- **Mac**: `brew install python3`
-- **Linux**: `sudo apt install python3.10` (or newer)
-
----
-
-### ✅ Verify Installation
-
-After successful installation:
-
-```bash
-# Check version
-lixplore --version
-
-# Should show: Lixplore v1.0.1 or higher
-
-# Test basic functionality
-lixplore --help
-
-# Quick test search
-lixplore -P -q "test" -m 5
-```
-
-## Next Steps
-
-- [Quick Start Guide](quickstart.md)
-- [Basic Usage](basic-usage.md)
-- [First Search](first-search.md)
+**PubMed says "too many requests"**
+: Add your email and a free NCBI API key: `PUBMED_EMAIL` and `PUBMED_API_KEY` environment variables, or `~/.lixplore/config.json` with `{"pubmed": {"email": "...", "api_key": "..."}}`.

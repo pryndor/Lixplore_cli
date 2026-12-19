@@ -1,0 +1,49 @@
+.TH LIXPLORE-ALERTS 1 "December 2026" "lixplore-cli 1.3.0" "User Commands"
+.SH NAME
+lixplore-alerts \- send new-paper digests for saved searches
+.SH SYNOPSIS
+.B lixplore-alerts
+[\fB\-\-queries\fR \fIQUERIES\fR] [\fB\-\-lookback\-days\fR \fIN\fR]
+[\fB\-\-env\-file\fR \fIFILE\fR] [\fB\-\-force\fR] [\fB\-\-hour\fR \fI0-23\fR]
+[\fBrun\fR|\fBdry-run\fR|\fBtest\fR|\fBcheck\fR|\fBinit\fR|\fBschedule\fR]
+.SH DESCRIPTION
+Searches the saved queries for papers published since the last run and sends
+a digest by email, Telegram, Discord, Slack, Microsoft Teams, ntfy and other
+channels. It is configured through environment variables or a \fI.env\fR
+file. \fBlixplore \-\-alerts\fR is the same command.
+.SH COMMANDS
+.TP
+.B run
+Search and send the digest (default).
+.TP
+.B dry-run
+Search and print the digest without sending it.
+.TP
+.B test
+Send a short test message to every configured channel.
+.TP
+.B check
+Show which settings and channels are configured; secrets are masked.
+.TP
+.B init
+Write a commented \fI.env\fR in the current folder (\fB\-\-force\fR overwrites).
+.TP
+.B schedule
+Print the cron or Task Scheduler line to run the alerts daily at \fB\-\-hour\fR.
+.SH OPTIONS
+.TP
+.BI \-\-queries " QUERIES"
+Use these searches instead of \fBLIXPLORE_QUERIES\fR for this run.
+.TP
+.BI \-\-lookback\-days " N"
+Search this many days back.
+.TP
+.BI \-\-env\-file " FILE"
+Read variables from \fIFILE\fR (default \fI.env\fR).
+.SH ENVIRONMENT
+\fBLIXPLORE_QUERIES\fR, \fBLIXPLORE_SOURCES\fR, \fBLIXPLORE_MAX_RESULTS\fR and
+the channel credentials, such as \fBEMAIL_SENDER\fR or \fBTELEGRAM_BOT_TOKEN\fR.
+\fBlixplore\-alerts init\fR writes a \fI.env\fR that lists and explains them all.
+.SH SEE ALSO
+.BR lixplore (1),
+.BR lixplore-bot (1)

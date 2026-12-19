@@ -223,9 +223,9 @@ Prefer your own computer? `pip install -U lixplore-cli`, then `lixplore --alerts
 
 ---
 
-## 💬 Telegram Bot: search from your chat
+## 💬 Telegram Bot: your literature search engine in a chat
 
-Ask in Telegram, get the papers back in Telegram. The bot runs the same code as the CLI, with the same options:
+Your own private Telegram bot that digs up articles for you. Send it a question from your phone, get the papers back as messages, files and PDFs. Subscribe to a topic and new papers arrive in the same chat every day.
 
 ```
 /search semaglutide AND obesity -s PE -m 20 --since 1y --sort newest
@@ -233,17 +233,92 @@ Ask in Telegram, get the papers back in Telegram. The bot runs the same code as 
 /export bibtex,ris first:10             /cite apa 1-5
 /getpdf 2            /zotero included   /rate 3 5   /tag 3 methods
 /aiquery does metformin reduce cancer risk?   then /run, /screen ..., /summary
-/subscribe GLP-1 | semaglutide AND obesity | PE   (joins your alert digests)
+/subscribe GLP-1 | semaglutide AND obesity | PE   (new papers every day)
 ```
 
-- **On your computer** (instant replies): put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ALLOWED_CHAT_IDS` in `.env`, then `lixplore --bot setup` and `lixplore --bot run` (`lixplore --bot service` prints how to start it at login).
-- **On GitHub Actions** (no computer; replies every 15–60 min): in your fork add the secret `TELEGRAM_BOT_TOKEN` and the variable `LIXPLORE_BOT_ENABLED=true`, then run **Actions → Lixplore Bot → setup**.
+Typing plain text (no `/`) searches for it. `/help` lists every command.
 
-The bot only answers the chats you allow. Every command (search options, paging, export, citations, PDFs, Zotero, annotations, AI, alerts) is in the guide: [docs/guide/telegram-bot.md](docs/guide/telegram-bot.md).
+### Set it up in 5 minutes
+
+**1. Create the bot.** In Telegram open [@BotFather](https://t.me/BotFather), send `/newbot`, pick a name and a username ending in `bot`. BotFather gives you a **token** (`123456:ABC-...`). Keep it secret: whoever has it controls the bot.
+
+**2. Choose where it runs.**
+
+| | On your computer | On GitHub Actions |
+|---|---|---|
+| Replies | within seconds | every 15, 30 or 60 minutes |
+| Needs | a computer that stays on | nothing (free on a public fork) |
+| Start | `lixplore --bot run` | the **Lixplore Bot** workflow |
+
+**On your computer:**
+
+```bash
+pipx install lixplore-cli            # or: pip install -U lixplore-cli
+lixplore --alerts init               # creates .env in this folder
+```
+
+Put the token in `.env`:
+
+```
+TELEGRAM_BOT_TOKEN=123456:ABC-...
+```
+
+```bash
+lixplore --bot run                   # start it, then send /myid to your bot in Telegram
+```
+
+The bot answers only allowed chats; until you allow one, it replies to `/myid` with your chat ID. Stop the bot (Ctrl+C), add the ID to `.env`, then register the command menu and start it for good:
+
+```
+TELEGRAM_ALLOWED_CHAT_IDS=123456789          # several: 111,222; groups start with -100
+```
+
+```bash
+lixplore --bot setup                 # checks the token, adds the / menu, sends a hello
+lixplore --bot run                   # answers until Ctrl+C
+lixplore --bot service               # prints how to start it at login (systemd, cron, Windows task)
+```
+
+**On GitHub Actions** (no computer needed): fork this repository, enable workflows in the **Actions** tab, then in **Settings → Secrets and variables → Actions** add:
+
+| Type | Name | Value |
+|---|---|---|
+| Secret | `TELEGRAM_BOT_TOKEN` | the BotFather token |
+| Variable | `TELEGRAM_ALLOWED_CHAT_IDS` | your chat ID (get it with `/myid` as above, or use the secret `TELEGRAM_CHAT_ID`) |
+| Variable | `LIXPLORE_BOT_ENABLED` | `true` |
+| Variable (optional) | `LIXPLORE_BOT_POLL_MINUTES` | `15` (default), `30` or `60` |
+
+Then run **Actions → Lixplore Bot → Run workflow → setup**. Runs with no messages stop in seconds without installing anything. On a **private** fork, use `60` minutes to stay within the free Actions minutes.
+
+Run the bot in one place only: Telegram lets just one copy read its messages.
+
+### Get new papers in Telegram every day
+
+The bot works with [Paper Alerts](#-paper-alerts-by-email-telegram-discord-slack--more), which send new papers to the same chat:
+
+1. Also set `TELEGRAM_CHAT_ID` to your chat ID (in `.env`, or as a GitHub Secret). Alerts send to that chat.
+2. Tell the bot what to follow: `/subscribe NAME | QUERY | SOURCES`, e.g. `/subscribe GLP-1 | semaglutide AND obesity | PE`. `/alerts` lists your searches, `/unsubscribe NAME` stops one, `/digest` sends a digest now. (Searches in `LIXPLORE_QUERIES` work too.)
+3. Schedule the alerts: on GitHub Actions the **Lixplore Alerts** workflow does it (once a day by default); on your computer `lixplore --alerts schedule` prints the cron or Task Scheduler line.
+
+Each digest lists only papers that are new since the last one. Reply in the same chat with `/abstract`, `/getpdf`, `/export` or `/rate` to work with them.
+
+### Optional settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LIXPLORE_BOT_SOURCES` | `LIXPLORE_SOURCES`, else `pubmed,europepmc,arxiv` | sources for `/search` and plain text |
+| `LIXPLORE_BOT_MAX_RESULTS` | `10` | results per source (at most 100) |
+| `LIXPLORE_BOT_PAGE_SIZE` | `10` | results per message |
+| `LIXPLORE_BOT_DEDUPE` | `true` | remove duplicates across sources |
+| `LIXPLORE_BOT_LISTEN_MINUTES` | `0` | on Actions, keep answering this long per run for near-instant replies (public forks) |
+| `LIXPLORE_AI_PROVIDER`, `ANTHROPIC_API_KEY`, ... | | enables `/aiquery`, `/screen`, `/summary`, `/ask` (see AI below) |
+| `ZOTERO_API_KEY`, `ZOTERO_USER_ID` | | enables `/zotero` |
+
+Every command and option is in the guide: [docs/guide/telegram-bot.md](docs/guide/telegram-bot.md).
 
 ---
 
-## 🤖 AI Review Assistant (opt-in, coming in 1.3.0)
+## 🤖 AI Review Assistant (opt-in, new in 1.3.0)
 
 Built-in AI help for systematic and scoping reviews. Use a **local model** (Ollama, LM Studio, llama.cpp, vLLM: nothing leaves your computer), a **hosted open model** (OpenRouter, Groq, Together, Hugging Face) or a **proprietary model with your own key** (Anthropic Claude, OpenAI, Gemini, Mistral, Cohere, Azure OpenAI). Nothing is sent unless you use an `--ai-*` option.
 
@@ -765,6 +840,7 @@ Review feature uses cmd.exe
 | **pip + venv** | `pip install lixplore-cli` | Virtual environments |
 | **AUR** | `yay -S lixplore-cli` | Arch Linux users |
 | **Homebrew** | `brew install pryndor/lixplore/lixplore-cli` | macOS & Homebrew users |
+| **Debian / Ubuntu** | `sudo apt install ./lixplore-cli_*_all.deb` (from the [latest release](https://github.com/pryndor/Lixplore_cli/releases/latest)) | Debian 12+, Ubuntu 22.04+ |
 | **From source** | `pip install -e .` | Development |
 
 See [Quick Start](#-quick-start) above for detailed instructions.
