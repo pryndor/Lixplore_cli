@@ -1,10 +1,10 @@
 class LixploreCli < Formula
   include Language::Python::Virtualenv
 
-  desc "Academic Literature Search & Export CLI Tool"
+  desc "Search and export papers from PubMed, arXiv, Crossref, DOAJ and Europe PMC"
   homepage "https://github.com/pryndor/Lixplore_cli"
-  url "https://github.com/pryndor/Lixplore_cli/archive/refs/tags/v1.2.3.tar.gz"
-  sha256 "6159d728caa1b9c91161d52157d3868742ebf602f009c7be3792e600c1bbe2f5"
+  url "https://github.com/pryndor/Lixplore_cli/archive/refs/tags/v1.3.0.tar.gz"
+  sha256 "532400fb7fcbaf2c97aa2efcf47601b4171b0eed8205f19efad817834a35935e"
   license "MIT"
 
   depends_on "numpy"
@@ -97,10 +97,12 @@ class LixploreCli < Formula
 
   def install
     virtualenv_install_with_resources
+    man1.install Dir[libexec/"share/man/man1/*.1"]
   end
 
   test do
     assert_match "usage: lixplore", shell_output("#{bin}/lixplore --help")
     system libexec/"bin/python", "-c", "import textual, lixplore.tui.app"
+    assert_match "usage: lixplore-bot", shell_output("#{bin}/lixplore-bot --help")
   end
 end
