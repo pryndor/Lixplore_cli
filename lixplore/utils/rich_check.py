@@ -56,16 +56,13 @@ def check_rich() -> Tuple[bool, Optional[str], Optional[str]]:
                 RICH_AVAILABLE = False
                 return False, RICH_VERSION, RICH_ERROR
 
-        # Try importing key components
-        from rich.console import Console
-        from rich.table import Table
-        from rich.panel import Panel
-        from rich.prompt import Prompt, Confirm, IntPrompt
-        from rich.text import Text
-        from rich import box
-
-        # Test basic functionality
-        console = Console(force_terminal=False, no_color=True)
+        # The TUI needs these modules; a broken install fails here, not mid-session
+        import rich.console  # noqa: F401
+        import rich.live  # noqa: F401
+        import rich.panel  # noqa: F401
+        import rich.prompt  # noqa: F401
+        import rich.table  # noqa: F401
+        import rich.text  # noqa: F401
 
         RICH_AVAILABLE = True
         RICH_ERROR = None
@@ -130,12 +127,12 @@ def print_diagnostics():
     available, version, error = check_rich()
 
     if available:
-        print(f"Status: AVAILABLE")
+        print("Status: AVAILABLE")
         print(f"Version: {version}")
         print(f"Required: >={MIN_RICH_VERSION}")
         print("\nTUI Mode: Should work correctly!")
     else:
-        print(f"Status: NOT AVAILABLE")
+        print("Status: NOT AVAILABLE")
         if version:
             print(f"Version Found: {version}")
         print(f"Required: >={MIN_RICH_VERSION}")

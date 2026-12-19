@@ -34,21 +34,22 @@ def textual_available() -> bool:
 
 
 def launch(results: Optional[List[Dict]] = None, query: str = "") -> None:
-    """Open the TUI, optionally showing results from a CLI search."""
-    if textual_available():
+    """Open the TUI, optionally showing results from a CLI search.
+
+    LIXPLORE_TUI=rich picks the Rich TUI even when Textual is installed."""
+    import os
+    want_rich = os.environ.get("LIXPLORE_TUI", "").strip().lower() == "rich"
+    if not want_rich and textual_available():
         from .app import LixploreApp
         LixploreApp(results=results, query=query).run()
         return
 
-    found = textual_version()
-    if found:
-        print(f"The full-screen TUI needs Textual 4 or newer (found {found}):  pip install \"lixplore-cli[tui]\"")
-    else:
-        print("The full-screen TUI needs Textual (Python 3.9+):  pip install \"lixplore-cli[tui]\"")
-    print("Using the basic TUI instead.\n")
-    if results:
-        from lixplore.utils.interactive_tui import launch_interactive_mode
-        launch_interactive_mode(results)
-    else:
-        from lixplore.utils.enhanced_tui import launch_enhanced_tui
-        launch_enhanced_tui()
+    if not want_rich:
+        found = textual_version()
+        if found:
+            print(f"The full-screen TUI needs Textual 4 or newer (found {found}):  pip install \"lixplore-cli[tui]\"")
+        else:
+            print("The full-screen TUI needs Textual (Python 3.9+):  pip install \"lixplore-cli[tui]\"")
+        print("Using the Rich TUI instead.\n")
+    from lixplore.utils.enhanced_tui import launch_enhanced_tui
+    launch_enhanced_tui(results, query)

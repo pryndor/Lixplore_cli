@@ -11,7 +11,7 @@ lixplore --tui                           # open the TUI
 lixplore -P -q "CRISPR" -m 50 -i         # run a CLI search, then browse it in the TUI
 ```
 
-Without Textual installed, these commands open the older Rich-based TUI instead. `lixplore --check-tui` reports what is installed and how to fix it.
+Without Textual 4 or newer, these commands open the [Rich TUI](#rich-tui) instead. `LIXPLORE_TUI=rich lixplore --tui` opens the Rich TUI even when Textual is installed. `lixplore --check-tui` reports what is installed and how to fix it.
 
 ## Layout
 
@@ -88,8 +88,41 @@ Charts for the current search (papers per database and per year) and for your li
 | `?` | Help |
 | `q` | Quit |
 
+## Rich TUI
+
+A lighter TUI that needs only `rich`. It works in Linux, macOS and Windows terminals (Windows Terminal, PowerShell, cmd), over SSH and inside tmux.
+
+| Screen | Key on Home | What it does |
+|--------|-------------|--------------|
+| Search | `s` | Query (Boolean syntax works), sources (letters `P E X C J`, `A` = all, or names), results per source, and an optional "last N days" limit |
+| Results | `r` | Table of results with a preview pane (title, authors, journal, DOI, your rating and tags, abstract) |
+| Library | `l` | Your annotated papers; `f` filters (`min_rating=4,tag=methods`), `/` searches notes, `e` exports them |
+| Statistics | `t` | Trends, journals and authors of the results, and an overview of your annotations |
+| History | `h` | The last 20 searches; pick one to run again |
+| Settings | `c` | See below |
+| Help | `?` | All keys |
+
+In **Results**: `↑ ↓` / `j k` move, `PgUp PgDn` page, `Enter` reads the whole article, `space` selects, `*` selects all shown, `x` clears, `1`–`5` rates, `a` annotates (rating, tags, note, read status, priority), `o` opens the link in the browser, `e` exports the selected results (or all shown) in one or more of the 8 formats, `c` prints and saves citations (APA, MLA, Chicago, IEEE), `d` finds free PDF links, `/` filters by words (`Esc` clears), `S` changes the sort order and `P` switches the preview pane.
+
+### Settings
+
+Changed in the Settings screen (`Enter` or `→` next value, `←` previous, `w` save, `r` reset) and saved in `~/.lixplore/rich_tui.json`:
+
+| Setting | Values |
+|---------|--------|
+| Theme | `ocean` (default), `nord`, `gruvbox`, `dracula`, `solarized`, `high-contrast`, `mono` |
+| Symbols | `auto` (Unicode on UTF-8 terminals, else ASCII), `unicode`, `ascii` |
+| Rows per page | `0` fits the terminal height |
+| Preview pane | `auto` (terminals 120 columns or wider), `on`, `off` |
+| Abstract lines in preview | 0–60 |
+| Columns | after the title, any of `authors, year, journal, source, rating`, in your order |
+| Default sources, results per source, remove duplicates, sort, only the last N days | defaults for new searches |
+| Ask before quitting | yes / no |
+
+`NO_COLOR=1` turns colours off.
+
 ## Troubleshooting
 
 - **Colours look wrong or boxes appear**: use a terminal with true colour and a font with box-drawing characters (most modern terminals). On a raw Linux console (`TERM=linux`), use the CLI instead.
-- **`lixplore --tui` opens the old menu**: Textual is missing or Python is older than 3.9. Run `lixplore --check-tui`.
+- **`lixplore --tui` opens the Rich TUI**: Textual is missing, older than 4.0, or Python is older than 3.9 (or `LIXPLORE_TUI=rich` is set). Run `lixplore --check-tui`.
 - **Mouse doesn't work inside tmux**: enable it with `set -g mouse on`.

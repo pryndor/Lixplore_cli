@@ -14,12 +14,6 @@ from lixplore.utils.rich_check import RICH_AVAILABLE as _RICH_CHECK
 
 RICH_AVAILABLE = _RICH_CHECK
 
-if RICH_AVAILABLE:
-    from rich.console import Console
-    from rich.panel import Panel
-    from rich.prompt import Prompt, Confirm
-    from rich import box
-
 
 def launch_interactive_mode(results: List[Dict]):
     """
@@ -39,9 +33,7 @@ def launch_interactive_mode(results: List[Dict]):
         # Use the enhanced split-pane TUI
         from lixplore.utils.enhanced_tui import EnhancedTUI
         tui = EnhancedTUI()
-        tui.current_results = results
-        tui.cursor = 0
-        tui.page   = 0
+        tui.current_results = list(results)
         tui._browse_results()
     else:
         launch_simple_tui(results)
