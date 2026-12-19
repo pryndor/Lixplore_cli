@@ -9,6 +9,7 @@
 message written for the user.
 """
 
+import os
 import time
 from dataclasses import dataclass
 from typing import List, Optional
@@ -251,6 +252,9 @@ def resolve(provider: Optional[str] = None, model: Optional[str] = None) -> Prov
     """The provider for this run: --ai-provider/--ai-model, else the saved default."""
     config.load_env_file()
     default = config.get_default()
+    # LIXPLORE_AI_PROVIDER / LIXPLORE_AI_MODEL: a default without a saved setup (GitHub Actions, the bot)
+    provider = provider or os.environ.get("LIXPLORE_AI_PROVIDER", "").strip() or None
+    model = model or (os.environ.get("LIXPLORE_AI_MODEL", "").strip() or None if provider else None)
     name = provider or default.get("provider")
     if not name:
         # No default saved: use the first provider with a key in the environment

@@ -21,14 +21,25 @@ CONFIG_FILE = os.path.expanduser("~/.lixplore/refman_config.json")
 
 
 def load_config() -> Dict:
-    """Load reference manager configuration."""
+    """Load reference manager configuration.
+
+    Without a saved Zotero configuration, ZOTERO_API_KEY and ZOTERO_USER_ID
+    (and optionally ZOTERO_LIBRARY_TYPE) are used, e.g. on GitHub Actions.
+    """
+    config = {}
     if os.path.exists(CONFIG_FILE):
         try:
             with open(CONFIG_FILE, 'r') as f:
-                return json.load(f)
+                config = json.load(f)
         except Exception:
-            pass
-    return {}
+            config = {}
+    if not config.get('zotero') and os.environ.get('ZOTERO_API_KEY') and os.environ.get('ZOTERO_USER_ID'):
+        config['zotero'] = {
+            'api_key': os.environ['ZOTERO_API_KEY'].strip(),
+            'user_id': os.environ['ZOTERO_USER_ID'].strip(),
+            'library_type': os.environ.get('ZOTERO_LIBRARY_TYPE', 'user').strip() or 'user',
+        }
+    return config
 
 
 def save_config(config: Dict):
