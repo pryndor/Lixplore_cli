@@ -88,9 +88,10 @@ Repository = "https://github.com/pryndor/Lixplore_cli"
 [project.scripts]
 lixplore = "lixplore.cli:main"
 lixplore-alerts = "lixplore.alerts.runner:main"
+lixplore-bot = "lixplore.bot.runner:main"
 
 [tool.setuptools]
-packages = ["lixplore", "lixplore.sources", "lixplore.utils", "lixplore.alerts", "lixplore.ai", "lixplore.tui", "lixplore.templates"]
+packages = ["lixplore", "lixplore.sources", "lixplore.utils", "lixplore.alerts", "lixplore.bot", "lixplore.ai", "lixplore.tui", "lixplore.templates"]
 
 [tool.setuptools.package-data]
 lixplore = ["py.typed"]

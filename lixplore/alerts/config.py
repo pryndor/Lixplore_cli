@@ -216,11 +216,42 @@ def default_lookback(send_days: List[int]) -> int:
     return max(gaps) + 2
 
 
+def bot_subscriptions(default_sources: List[str], taken: set) -> List[Alert]:
+    """Searches added in Telegram with /subscribe (see lixplore.bot)."""
+    from lixplore.bot.state import subscriptions_file
+    path = subscriptions_file()
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            items = json.load(f)
+    except (OSError, ValueError):
+        print(f"[alerts] {path} unreadable; ignoring the searches added from the bot")
+        return []
+    alerts = []
+    for item in items if isinstance(items, list) else []:
+        name, query = str(item.get("name") or "").strip(), str(item.get("query") or "").strip()
+        if not query or (name or query).lower() in taken:
+            continue
+        try:
+            sources = parse_sources(",".join(item.get("sources") or []), f"bot search {name!r}")
+        except ConfigError as e:
+            print(f"[alerts] {e}; using the default sources")
+            sources = []
+        alerts.append(Alert(name or query, query, sources or default_sources))
+        taken.add((name or query).lower())
+    return alerts
+
+
 def load_config(queries_override: Optional[str] = None, require_queries: bool = True) -> AlertConfig:
     """require_queries=False lets check/test work before any search is set up."""
     default_sources = parse_sources(_env("LIXPLORE_SOURCES", "pubmed,europepmc,arxiv"), "LIXPLORE_SOURCES")
     queries = queries_override or _env("LIXPLORE_QUERIES")
-    alerts = parse_queries(queries, default_sources) if queries or require_queries else []
+    alerts = parse_queries(queries, default_sources) if queries else []
+    if not queries_override:
+        alerts += bot_subscriptions(default_sources, {a.name.lower() for a in alerts})
+    if require_queries and not alerts:
+        parse_queries("", default_sources)  # raises the "LIXPLORE_QUERIES is empty" help
 
     send_days = parse_days(_env("LIXPLORE_SEND_DAYS", "daily"))
     lookback_raw = _env("LIXPLORE_LOOKBACK_DAYS", "auto")

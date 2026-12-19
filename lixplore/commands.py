@@ -373,6 +373,15 @@ For more information, visit: https://github.com/pryndor/Lixplore_cli
              "Example: lixplore --alerts init"
     )
     mode_group.add_argument(
+        "--bot", nargs="?", const="run", metavar="MODE",
+        choices=["run", "once", "setup", "check", "service"],
+        help="Telegram bot: search, export, cite, annotate, use AI and manage alerts with slash "
+             "commands from a chat. Configured via env vars or a .env file. MODE: setup (check the "
+             "token, register the command menu), check, run (default, answer until stopped), once "
+             "(answer waiting messages and exit; for GitHub Actions or cron), service (print how to "
+             "start it automatically). Same as the 'lixplore-bot' command. Example: lixplore --bot setup"
+    )
+    mode_group.add_argument(
         "--update", nargs="?", const="install", metavar="MODE",
         choices=["install", "check", "yes"],
         help="Check PyPI for a new Lixplore release and upgrade with the tool you installed it "
@@ -1242,6 +1251,11 @@ def run_main(args):
         import sys
         from lixplore.alerts.runner import main as alerts_main
         sys.exit(alerts_main([args.alerts]))
+
+    if getattr(args, 'bot', None):
+        import sys
+        from lixplore.bot.runner import main as bot_main
+        sys.exit(bot_main([args.bot]))
 
     if args.tui:
         from lixplore.tui import launch
